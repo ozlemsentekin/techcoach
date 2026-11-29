@@ -3,6 +3,7 @@ import { X, CheckCircle2, XCircle, MinusCircle, Camera, Check } from 'lucide-rea
 import Badge from '../ui/Badge'
 import ConfirmationDialog from './ConfirmationDialog'
 import SuccessCelebration from './SuccessCelebration'
+import { isCancelledAnswerLabel } from '../../utils/answerKey'
 import MistakePhotoCaptureModal from '../student/components/MistakePhotoCaptureModal'
 
 const OPTIONS = ['A', 'B', 'C', 'D']
@@ -120,7 +121,13 @@ export default function ManualOpticalAnswerModal({
 
     return Object.entries(savedData.correctLabels || {}).some(([key, correctLabel]) => {
       const selected = savedData.answers?.[key] ?? answers[key]
-      return Boolean(correctLabel) && Boolean(selected) && selected !== correctLabel && !photosByQuestion[key]
+      return (
+        Boolean(correctLabel) &&
+        !isCancelledAnswerLabel(correctLabel) &&
+        Boolean(selected) &&
+        selected !== correctLabel &&
+        !photosByQuestion[key]
+      )
     })
   }
 
@@ -180,7 +187,7 @@ export default function ManualOpticalAnswerModal({
               const selected = answers[key]
               const isBlankSelected = selected === BLANK_LABEL
               const correctLabel = correctLabels?.[key]
-              const isMismatch = Boolean(correctLabel) && selected !== correctLabel
+              const isMismatch = Boolean(correctLabel) && !isCancelledAnswerLabel(correctLabel) && selected !== correctLabel
               const isWrongSelection = isMismatch && Boolean(selected) && !isBlankSelected
               const isMistake = isMismatch && Boolean(selected)
               const hasPhoto = Boolean(photosByQuestion[key])
@@ -240,6 +247,11 @@ export default function ManualOpticalAnswerModal({
                       Boş
                     </button>
                   </div>
+                  {isCancelledAnswerLabel(correctLabel) ? (
+                    <span className="ml-auto shrink-0 whitespace-nowrap text-[11px] italic leading-none text-panel-text-muted">
+                      İptal soru · doğru sayılır
+                    </span>
+                  ) : null}
                   {isMismatch && correctLabel ? (
                     <div className="ml-auto flex shrink-0 items-center gap-1.5">
                       <span className="whitespace-nowrap text-[11px] italic leading-none text-panel-text-muted">

@@ -10,6 +10,7 @@ import {
 import { verifyMistakePhotoQuestionNumber } from '../../../services/mistakePhotoService'
 import { getWrongQuestionPhoto, updateWrongQuestion } from '../../../services/wrongQuestionService'
 import LoadingState from '../../shared/LoadingState'
+import { isCancelledAnswerLabel } from '../../../utils/answerKey'
 import ConfirmationDialog from '../../shared/ConfirmationDialog'
 import SuccessCelebration from '../../shared/SuccessCelebration'
 import WrongQuestionGalleryModal from '../../shared/WrongQuestionGalleryModal'
@@ -135,7 +136,8 @@ function TestSection({ test, answers, result, photos, photoMode, canRegrade, onS
           const selected = answers[key]
           const isBlankSelected = selected === BLANK_LABEL
           const correctLabel = result?.correctLabels?.[key]
-          const isMismatch = Boolean(result) && Boolean(correctLabel) && selected !== correctLabel
+          const isMismatch =
+            Boolean(result) && Boolean(correctLabel) && !isCancelledAnswerLabel(correctLabel) && selected !== correctLabel
           const isWrongSelection = isMismatch && Boolean(selected) && !isBlankSelected
           const isMistake = isMismatch && Boolean(selected)
           const photoEntry = getPhotoEntry(photos?.[key])
@@ -208,6 +210,11 @@ function TestSection({ test, answers, result, photos, photoMode, canRegrade, onS
                   </button>
                 ) : null}
               </div>
+              {isCancelledAnswerLabel(correctLabel) ? (
+                <span className="ml-auto shrink-0 whitespace-nowrap text-[10px] italic leading-none text-panel-text-muted">
+                  İptal soru · doğru sayılır
+                </span>
+              ) : null}
               {isMismatch && correctLabel ? (
                 <div className="ml-auto flex shrink-0 items-center gap-1.5">
                   <span className="whitespace-nowrap text-[10px] italic leading-none text-panel-text-muted">

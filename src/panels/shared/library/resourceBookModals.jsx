@@ -4,6 +4,7 @@ import Button from '../../ui/Button'
 import LoadingState from '../LoadingState'
 import { authRequest } from '../../../services/authClient'
 import { buildBookContents } from './bookContents'
+import { CANCELLED_ANSWER_LABEL, formatAnswerKeyLabel } from '../../../utils/answerKey'
 
 // İçindekiler başlıkları her zaman büyük harfle başlasın (kullanıcı küçük harfle yazsa bile).
 function capitalizeFirstLetter(text) {
@@ -899,7 +900,7 @@ function AnswerKeyModal({ test, onClose }) {
   const handleQuickInputChange = (event) => {
     const letters = event.target.value
       .toUpperCase()
-      .replace(/[^ABCD]/g, '')
+      .replace(/[^ABCDX]/g, '') // X = iptal soru
       .slice(0, entries?.length || 0)
     setQuickInput(letters)
     setEntries((current) => current.map((_, i) => letters[i] || ''))
@@ -961,7 +962,7 @@ function AnswerKeyModal({ test, onClose }) {
                   className="mt-1.5 h-9 w-full rounded-lg border border-panel-border bg-white px-2.5 font-mono text-sm tracking-wide text-panel-text outline-none focus:border-panel-warm focus:ring-2 focus:ring-panel-warm/15"
                 />
                 <p className="mt-1 text-[11px] text-panel-text-muted">
-                  A, B, C, D harflerini sırayla yaz — aralarına tire otomatik gelir. İstersen aşağıdan soru soru da
+                  A, B, C, D harflerini sırayla yaz — aralarına tire otomatik gelir. İptal edilen soru için X yaz (herkese doğru sayılır). İstersen aşağıdan soru soru da
                   işaretleyebilirsin.
                 </p>
               </div>
@@ -979,8 +980,9 @@ function AnswerKeyModal({ test, onClose }) {
                       {index + 1}
                     </span>
                     <div className="flex flex-1 justify-start gap-2">
-                      {['A', 'B', 'C', 'D'].map((option) => {
+                      {['A', 'B', 'C', 'D', CANCELLED_ANSWER_LABEL].map((option) => {
                         const selected = label === option
+                        const isCancelOption = option === CANCELLED_ANSWER_LABEL
                         return (
                           <button
                             key={option}
@@ -988,13 +990,16 @@ function AnswerKeyModal({ test, onClose }) {
                             role="radio"
                             aria-checked={selected}
                             onClick={() => setLabel(index, selected ? '' : option)}
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold transition-colors ${
+                            title={isCancelOption ? 'İptal soru (herkese doğru sayılır)' : undefined}
+                            className={`flex h-9 shrink-0 items-center justify-center rounded-full border-2 text-sm font-semibold transition-colors ${
+                              isCancelOption ? 'ml-auto px-2.5 text-xs' : 'w-9'
+                            } ${
                               selected
                                 ? 'border-panel-warm bg-panel-warm text-white'
                                 : 'border-panel-border text-panel-text hover:border-panel-warm'
                             }`}
                           >
-                            {option}
+                            {formatAnswerKeyLabel(option)}
                           </button>
                         )
                       })}
