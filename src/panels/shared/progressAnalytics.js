@@ -75,6 +75,19 @@ export function contentLabel(item) {
   return item?.topic || item?.taskTitle || item?.title || item?.description || 'Genel çalışma'
 }
 
+// İçerik Kırılımı'nda aynı konu farklı kaynaklarda "1. Ünite · Mevsimler ve İklim" /
+// "Mevsimler ve İklim" gibi farklı yazıldığında ayrı satır oluşuyordu. Gruplama anahtarından
+// baştaki ünite önekini ("1. Ünite ·", "2. ÜNİTE -", "Ünite 3:" vb.) ve fazla boşlukları
+// soyarak aynı konuyu tek satırda topluyoruz. Detay (content) etiketi olduğu gibi kalır.
+// Not: "İ" (U+0130) /iu ile "i"ye katlanmadığı için sınıf olarak yazıldı.
+const UNIT_PREFIX_RE = /^\s*(?:\d+\s*\.?\s*ün[iİı]te|ün[iİı]te\s*\d+\s*\.?)\s*[·•:\-–—.]?\s*/iu
+
+export function normalizeTopicGroup(label) {
+  const clean = String(label || '').replace(/\s+/g, ' ').trim()
+  const stripped = clean.replace(UNIT_PREFIX_RE, '').trim()
+  return stripped || clean
+}
+
 export function testTopicLabel(test, item) {
   return test?.topicName || item?.topic || contentLabel(item)
 }
@@ -112,7 +125,7 @@ export function splitTestResults(item, testsById, bookImages, { idPrefix, minute
         date: toDateKey(item.startedAt || item.completedAt || item.date),
         subject: subjectLabel(item),
         content: testName ? `${topic} · ${testName}` : topic,
-        contentGroup: topic,
+        contentGroup: normalizeTopicGroup(topic),
         resource: resourceLabel(item),
         resourceImageUrl: resourceImageUrl(item, bookImages),
         publisher: publisherLabel(item),
@@ -164,7 +177,7 @@ export function buildActivityRecords(overview, testsById) {
       date: toDateKey(session.startedAt),
       subject: subjectLabel(session),
       content: contentLabel(session),
-      contentGroup: contentLabel(session),
+      contentGroup: normalizeTopicGroup(contentLabel(session)),
       resource: resourceLabel(session),
       resourceImageUrl: resourceImageUrl(session, bookImages),
       publisher: publisherLabel(session),
@@ -207,7 +220,7 @@ export function buildActivityRecords(overview, testsById) {
       date: toDateKey(task.completedAt || task.date),
       subject: subjectLabel(task),
       content: contentLabel(task),
-      contentGroup: contentLabel(task),
+      contentGroup: normalizeTopicGroup(contentLabel(task)),
       resource: resourceLabel(task),
       resourceImageUrl: resourceImageUrl(task, bookImages),
       publisher: publisherLabel(task),
@@ -232,7 +245,7 @@ export function buildActivityRecords(overview, testsById) {
       date: toDateKey(completion.markedAt),
       subject: subjectLabel(completion),
       content: completion.testName ? `${topic} · ${completion.testName}` : topic,
-      contentGroup: topic,
+      contentGroup: normalizeTopicGroup(topic),
       resource: resourceLabel(completion),
       resourceImageUrl: resourceImageUrl(completion, bookImages),
       publisher: publisherLabel(completion),
@@ -258,7 +271,7 @@ export function buildActivityRecords(overview, testsById) {
       date: toDateKey(homework.updatedAt || homework.dueDate || homework.assignedDate),
       subject: subjectLabel(homework),
       content: homework.title || contentLabel(homework),
-      contentGroup: homework.title || contentLabel(homework),
+      contentGroup: normalizeTopicGroup(homework.title || contentLabel(homework)),
       resource: resourceLabel(homework),
       resourceImageUrl: resourceImageUrl(homework, bookImages),
       publisher: publisherLabel(homework),
