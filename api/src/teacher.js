@@ -415,8 +415,11 @@ async function listTeacherStudentsHandler(request) {
       -- Kapsam + bekleyen durumu "Bekliyor" modalıyla (listTeacherStudentTasksHandler pending) birebir.
       OUTER APPLY (
         SELECT
-          COUNT(CASE WHEN t.status IN ('bekliyor', 'devam-ediyor', 'yardim-bekliyor') AND t.date IS NOT NULL THEN 1 END) AS pending_count,
-          COUNT(CASE WHEN t.status IN ('bekliyor', 'devam-ediyor', 'yardim-bekliyor') AND t.date < CAST(SYSUTCDATETIME() AS DATE) THEN 1 END) AS overdue_count,
+          -- Bekleyen/geciken sayacı yalnızca Soru Bankası Ödevi + Okul Ödevi türlerini sayar.
+          COUNT(CASE WHEN t.status IN ('bekliyor', 'devam-ediyor', 'yardim-bekliyor') AND t.date IS NOT NULL
+                      AND t.task_type IN ('soru-bankasi-odevi', 'okul-odevi') THEN 1 END) AS pending_count,
+          COUNT(CASE WHEN t.status IN ('bekliyor', 'devam-ediyor', 'yardim-bekliyor') AND t.date < CAST(SYSUTCDATETIME() AS DATE)
+                      AND t.task_type IN ('soru-bankasi-odevi', 'okul-odevi') THEN 1 END) AS overdue_count,
           MAX(CASE WHEN t.status = 'tamamlandi' THEN t.completed_at END) AS last_completed_at
         FROM dbo.Tasks t
         WHERE t.student_id = st.student_id AND t.is_draft = 0 AND t.is_unscheduled = 0
@@ -2745,6 +2748,8 @@ async function listTeacherStudentTasksHandler(request) {
         ${SELECT_TASK}
         WHERE t.student_id = @studentId AND t.date IS NOT NULL AND t.is_draft = 0 AND t.is_unscheduled = 0
           AND t.status IN ('bekliyor', 'devam-ediyor', 'yardim-bekliyor')${hideSchoolHomeworkClause}
+          -- Bekleyen Görevler yalnızca ödev türlerini listeler (özel ders, spor vb. hariç).
+          AND t.task_type IN ('soru-bankasi-odevi', 'okul-odevi')
           AND ${TEACHER_PENDING_TASK_IN_SCOPE}
         ORDER BY t.date ASC, CASE WHEN t.start_time IS NULL THEN 0 ELSE 1 END ASC, t.start_time ASC, t.created_at ASC;
       `)
