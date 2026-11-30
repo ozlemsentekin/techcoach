@@ -4,7 +4,12 @@ const { clearSessionHeaders, json } = require('./http')
 const { requireAdmin, requireCatalogStaff, requireLibraryEditor } = require('./admin')
 const { isSessionError, readSessionToken, verifySessionToken } = require('./security')
 const { requireStudentContext, requireStudentWriteContext } = require('./studentScope')
-const { gradeTestAnswers, pruneCorrectedWrongQuestions } = require('./testGrading')
+const {
+  CANCELLED_ANSWER_LABEL,
+  isWrongAnswer,
+  gradeTestAnswers,
+  pruneCorrectedWrongQuestions,
+} = require('./testGrading')
 const { sanitizeMistakePhoto, storeMistakePhoto, WRONG_QUESTION_OUTPUT_COLUMNS } = require('./mistakePhoto')
 const { sanitizeWrongQuestion } = require('./progress')
 const { syncTasksForManualTestCompletion } = require('./tasks')
@@ -1718,7 +1723,7 @@ async function saveManualWrongQuestionPhotoHandler(request) {
     `)
     const correctLabel = keyResult.recordset[0]?.correct_label?.trim()
 
-    const isActuallyWrong = Boolean(correctLabel) && Boolean(studentAnswer) && studentAnswer !== correctLabel
+    const isActuallyWrong = isWrongAnswer(correctLabel, studentAnswer)
     if (!isActuallyWrong) {
       return json(400, { error: 'Bu soru yanlış işaretlenmemiş.' })
     }
@@ -2232,8 +2237,8 @@ async function setTestAnswerKeyHandler(request) {
       if (!Number.isInteger(orderNo) || orderNo <= 0) {
         return json(400, { error: 'Soru sırası pozitif bir tam sayı olmalı.' })
       }
-      if (!['A', 'B', 'C', 'D'].includes(correctLabel)) {
-        return json(400, { error: `${orderNo}. sorunun cevabı A-D arasında olmalı.` })
+      if (!['A', 'B', 'C', 'D', CANCELLED_ANSWER_LABEL].includes(correctLabel)) {
+        return json(400, { error: `${orderNo}. sorunun cevabı A-D arasında olmalı (iptal soru için X).` })
       }
       if (seenOrderNos.has(orderNo)) {
         return json(400, { error: `${orderNo}. soru için birden fazla cevap girilmiş.` })

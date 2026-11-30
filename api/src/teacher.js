@@ -67,7 +67,7 @@ const {
   fetchResourceBookImagesByIds,
   MISTAKE_REASONS,
 } = require('./progress')
-const { gradeTestAnswers, pruneCorrectedWrongQuestions } = require('./testGrading')
+const { isWrongAnswer, gradeTestAnswers, pruneCorrectedWrongQuestions } = require('./testGrading')
 const { sanitizeMistakePhoto, storeMistakePhoto, WRONG_QUESTION_OUTPUT_COLUMNS } = require('./mistakePhoto')
 const { toReadUrl } = require('./blobStore')
 const {
@@ -2261,7 +2261,7 @@ async function saveTeacherManualWrongQuestionPhotoHandler(request) {
     `)
     const correctLabel = keyResult.recordset[0]?.correct_label?.trim()
 
-    const isActuallyWrong = Boolean(correctLabel) && Boolean(studentAnswer) && studentAnswer !== correctLabel
+    const isActuallyWrong = isWrongAnswer(correctLabel, studentAnswer)
     if (!isActuallyWrong) {
       return json(400, { error: 'Bu soru yanlış işaretlenmemiş.' })
     }

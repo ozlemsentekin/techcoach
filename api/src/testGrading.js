@@ -6,6 +6,17 @@ const { sql, withRequest } = require('./db')
 const BLANK_ANSWER_LABEL = '-'
 const VALID_ANSWER_LABELS = ['A', 'B', 'C', 'D', BLANK_ANSWER_LABEL]
 
+// Cevap anahtarında iptal edilmiş soru (ör. MEB'in iptal ettiği LGS sorusu). Notlamada herkese
+// doğru sayılır (boş bırakılsa da); hiçbir işaretleme "yanlış" kabul edilmez.
+const CANCELLED_ANSWER_LABEL = 'X'
+
+// Öğrencinin işaretlediği cevap gerçekten yanlış mı (boş/işaretsiz ve iptal soru yanlış değildir).
+function isWrongAnswer(correctLabel, studentLabel) {
+  if (!correctLabel || correctLabel === CANCELLED_ANSWER_LABEL) return false
+  if (!studentLabel || studentLabel === BLANK_ANSWER_LABEL) return false
+  return studentLabel !== correctLabel
+}
+
 function sanitizeAnswers(rawAnswers) {
   const sanitized = {}
   Object.entries(rawAnswers || {}).forEach(([orderNo, label]) => {
@@ -42,6 +53,10 @@ async function gradeTestAnswers(testId, questionCount, rawAnswers) {
   keyResult.recordset.forEach((row) => {
     const correctLabel = row.correct_label.trim()
     correctLabels[String(row.order_no)] = correctLabel
+    if (correctLabel === CANCELLED_ANSWER_LABEL) {
+      correct += 1
+      return
+    }
     const studentLabel = sanitizedAnswers[String(row.order_no)]
     if (!studentLabel || studentLabel === BLANK_ANSWER_LABEL) return
     if (studentLabel === correctLabel) correct += 1
@@ -64,7 +79,8 @@ async function gradeTestAnswers(testId, questionCount, rawAnswers) {
 async function pruneCorrectedWrongQuestions(studentId, testId, answers, correctLabels, { taskId = null } = {}) {
   const correctedQuestionNumbers = Object.keys(correctLabels || {}).filter((orderNo) => {
     const studentLabel = answers?.[orderNo]
-    return Boolean(studentLabel) && studentLabel !== BLANK_ANSWER_LABEL && studentLabel === correctLabels[orderNo]
+    if (!studentLabel || studentLabel === BLANK_ANSWER_LABEL) return false
+    return studentLabel === correctLabels[orderNo] || correctLabels[orderNo] === CANCELLED_ANSWER_LABEL
   })
   if (!correctedQuestionNumbers.length) return
 
@@ -89,4 +105,11 @@ async function pruneCorrectedWrongQuestions(studentId, testId, answers, correctL
   `)
 }
 
-module.exports = { BLANK_ANSWER_LABEL, sanitizeAnswers, gradeTestAnswers, pruneCorrectedWrongQuestions }
+module.exports = {
+  BLANK_ANSWER_LABEL,
+  CANCELLED_ANSWER_LABEL,
+  isWrongAnswer,
+  sanitizeAnswers,
+  gradeTestAnswers,
+  pruneCorrectedWrongQuestions,
+}

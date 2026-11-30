@@ -95,7 +95,7 @@ function InlineTestRow({ test, canEdit, showAnswerKey, onTestUpdated }) {
   const handleQuickInputChange = (event) => {
     const letters = event.target.value
       .toUpperCase()
-      .replace(/[^ABCD]/g, '')
+      .replace(/[^ABCDX]/g, '') // X = iptal soru
       .slice(0, effectiveCount)
     setQuickInput(letters)
   }

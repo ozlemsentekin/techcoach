@@ -4,6 +4,7 @@ import LoadingState from '../LoadingState'
 import SimpleBookGuide from '../bookshelf/SimpleBookGuide'
 import { getBookshelfBook, getBookshelfTestAnswerKey } from '../../../services/bookshelfService'
 import { buildBookContents } from './bookContents'
+import { isCancelledAnswerLabel } from '../../../utils/answerKey'
 
 // Cevap anahtarını salt-okunur gösterir: doğru şık renkli, diğerleri düz — düzenleme yok.
 function AnswerKeyViewer({ test, onClose }) {
@@ -56,7 +57,12 @@ function AnswerKeyViewer({ test, onClose }) {
                 <div key={index} className="flex items-center gap-3 rounded-xl border border-panel-border px-3 py-2">
                   <span className="w-5 shrink-0 text-center text-sm font-semibold text-[#b85f22]">{index + 1}</span>
                   <div className="flex flex-1 justify-start gap-2">
-                    {['A', 'B', 'C', 'D'].map((option) => {
+                    {isCancelledAnswerLabel(label) ? (
+                      <span className="flex h-9 items-center rounded-full border-2 border-panel-warm bg-panel-warm px-3 text-xs font-semibold text-white">
+                        İptal · herkese doğru
+                      </span>
+                    ) : null}
+                    {!isCancelledAnswerLabel(label) && ['A', 'B', 'C', 'D'].map((option) => {
                       const correct = label === option
                       return (
                         <span
