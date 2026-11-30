@@ -12,6 +12,7 @@ import {
   Dumbbell,
   FlaskConical,
   GraduationCap,
+  Layers,
   MinusCircle,
   Moon,
   MoreHorizontal,
@@ -76,6 +77,15 @@ const COLOR_VISUALS = {
     questionChip: 'bg-panel-sage-soft text-panel-sage',
     dot: 'border-panel-sage text-panel-sage',
   },
+  green: {
+    rowBorder: 'border-l-panel-green',
+    typeBadge: 'border-panel-green/30 bg-panel-green-soft text-panel-green',
+    typeIcon: 'bg-white text-panel-green',
+    timeBlock: 'bg-panel-green-soft/50',
+    durationChip: 'bg-white text-panel-green',
+    questionChip: 'bg-panel-green-soft text-panel-green',
+    dot: 'border-panel-green text-panel-green',
+  },
   accent: {
     rowBorder: 'border-l-panel-accent',
     typeBadge: 'border-panel-accent/30 bg-panel-accent-soft text-panel-warm',
@@ -97,7 +107,13 @@ const KIND_FALLBACK = {
   lesson: { label: 'Planlı Ders', icon: GraduationCap, colorKey: 'accent' },
 }
 
-const DEFAULT_ROW_BACKGROUND = 'bg-white hover:bg-panel-surface-soft/50'
+// Günün Akışı'nda ödev türlerini birbirinden ayırt etmek için TASK_TYPES rengini ezen
+// akışa özel renkler (Soru Bankası Ödevi mavi kalır, Okul Ödevi yeşil).
+const TASK_TYPE_COLOR_OVERRIDES = {
+  'okul-odevi': 'green',
+}
+
+const DEFAULT_ROW_BACKGROUND ='bg-white hover:bg-panel-surface-soft/50'
 const KIND_ROW_BACKGROUND = {
   lesson: 'bg-panel-accent-soft/35 hover:bg-panel-accent-soft/50',
 }
@@ -128,6 +144,41 @@ const DAILY_FLOW_FILTERS = [
   { key: 'pending', label: 'Bekleyen' },
   { key: 'done', label: 'Tamamlanan' },
 ]
+
+const GROUP_BY_OPTIONS = [
+  { key: 'none', label: 'Gruplama yok' },
+  { key: 'subject', label: 'Derse göre' },
+  { key: 'type', label: 'Ödev tipine göre' },
+]
+const GROUP_BY_STORAGE_KEY = 'techcoach.dailyFlow.groupBy'
+const OTHER_GROUP_LABEL = 'Diğer'
+
+function readStoredGroupBy() {
+  try {
+    const stored = window.localStorage.getItem(GROUP_BY_STORAGE_KEY)
+    return GROUP_BY_OPTIONS.some((option) => option.key === stored) ? stored : 'none'
+  } catch {
+    return 'none'
+  }
+}
+
+function getGroupLabel(task, groupBy) {
+  if (groupBy === 'subject') return getSubjectLabel(task) || OTHER_GROUP_LABEL
+  if (groupBy === 'type') return getTaskVisual(task).label || OTHER_GROUP_LABEL
+  return ''
+}
+
+// Görevleri ilk görünme sırasını koruyarak gruplar; "Diğer" her zaman en sona.
+function groupTasks(tasks, groupBy) {
+  const groups = new Map()
+  tasks.forEach((task) => {
+    const label = getGroupLabel(task, groupBy)
+    if (!groups.has(label)) groups.set(label, { label, sample: task, tasks: [] })
+    groups.get(label).tasks.push(task)
+  })
+  const list = [...groups.values()]
+  return [...list.filter((group) => group.label !== OTHER_GROUP_LABEL), ...list.filter((group) => group.label === OTHER_GROUP_LABEL)]
+}
 
 const FILTER_EMPTY_COPY = {
   pending: {
@@ -163,7 +214,9 @@ function getTaskVisual(task) {
   const kind = getTaskKind(task)
   const fallback = KIND_FALLBACK[kind]
   const typeMeta = TASK_TYPES[task.taskType]
-  const colorKey = (kind === 'lesson' ? fallback.colorKey : typeMeta?.color) || fallback.colorKey
+  const colorKey =
+    (kind === 'lesson' ? fallback.colorKey : TASK_TYPE_COLOR_OVERRIDES[task.taskType] || typeMeta?.color) ||
+    fallback.colorKey
   const palette = COLOR_VISUALS[colorKey] || COLOR_VISUALS.blue
 
   return {
@@ -359,6 +412,55 @@ function DailyFlowFilter({ activeFilter, counts, onChange }) {
           </button>
         )
       })}
+    </div>
+  )
+}
+
+function GroupBySelect({ value, onChange }) {
+  return (
+    <label className="flex h-11 items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-3 text-xs font-semibold text-white/80">
+      <Layers size={14} className="shrink-0" aria-hidden="true" />
+      <span className="sr-only">Gruplama</span>
+      <select
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-label="Günün akışını grupla"
+        className="h-full min-w-0 flex-1 cursor-pointer bg-transparent pr-1 text-xs font-semibold text-white focus:outline-none"
+      >
+        {GROUP_BY_OPTIONS.map((option) => (
+          <option key={option.key} value={option.key} className="text-panel-text">
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+function GroupHeader({ group, groupBy }) {
+  const count = group.tasks.length
+  let icon = null
+  let className = 'bg-panel-surface-soft text-panel-text'
+
+  if (groupBy === 'subject') {
+    const badge = getSubjectBadge(group.sample)
+    const Icon = badge?.icon || BookOpen
+    icon = <Icon size={14} className="shrink-0" aria-hidden="true" />
+    if (badge) className = `${badge.soft} ${badge.text}`
+  } else {
+    const visual = getTaskVisual(group.sample)
+    const Icon = visual.icon
+    icon = <Icon size={14} className="shrink-0" aria-hidden="true" />
+    className = visual.typeBadge.replace(/border-\S+/g, '')
+  }
+
+  return (
+    <div className={`flex items-center gap-2 border-y border-panel-border px-4 py-2 text-xs font-extrabold uppercase tracking-wide sm:px-5 ${className}`}>
+      {icon}
+      <span className="truncate">{group.label}</span>
+      <span className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-bold normal-case tracking-normal">
+        {count} görev
+      </span>
     </div>
   )
 }
@@ -801,11 +903,43 @@ export default function DailyPlanTable({ tasks, backlogTasks = [], onEdit, onDel
     [agendaFilter, sorted],
   )
   const emptyCopy = FILTER_EMPTY_COPY[agendaFilter] || FILTER_EMPTY_COPY.all
+  const [groupBy, setGroupBy] = useState(readStoredGroupBy)
+  const taskGroups = useMemo(
+    () => (groupBy === 'none' ? null : groupTasks(visibleTasks, groupBy)),
+    [groupBy, visibleTasks],
+  )
 
   const selectAgendaFilter = (filter) => {
     setAgendaFilter(filter)
     setOpenMenuId(null)
   }
+
+  const selectGroupBy = (value) => {
+    setGroupBy(value)
+    setOpenMenuId(null)
+    try {
+      window.localStorage.setItem(GROUP_BY_STORAGE_KEY, value)
+    } catch {
+      // localStorage erişilemezse seçim yalnızca bu oturumda geçerli olur.
+    }
+  }
+
+  const renderTaskList = (list) =>
+    list.map((task, index) => (
+      <TaskAgendaItem
+        key={task.id}
+        task={task}
+        isFirst={index === 0}
+        isLast={index === list.length - 1}
+        isMenuOpen={openMenuId === task.id}
+        onToggleMenu={() => setOpenMenuId(openMenuId === task.id ? null : task.id)}
+        onCloseMenu={() => setOpenMenuId(null)}
+        onEdit={onEdit ? () => onEdit(task) : undefined}
+        onDelete={onDelete ? () => onDelete(task) : undefined}
+        onOpenAnswerSheet={onOpenAnswerSheet}
+        onCompleteTask={task.isBacklog ? undefined : onCompleteTask}
+      />
+    ))
 
   return (
     <section className="panel-card overflow-hidden">
@@ -822,7 +956,10 @@ export default function DailyPlanTable({ tasks, backlogTasks = [], onEdit, onDel
 
         <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
           {sorted.length > 0 ? (
-            <DailyFlowFilter activeFilter={agendaFilter} counts={filterCounts} onChange={selectAgendaFilter} />
+            <>
+              <GroupBySelect value={groupBy} onChange={selectGroupBy} />
+              <DailyFlowFilter activeFilter={agendaFilter} counts={filterCounts} onChange={selectAgendaFilter} />
+            </>
           ) : null}
         </div>
       </div>
@@ -855,24 +992,17 @@ export default function DailyPlanTable({ tasks, backlogTasks = [], onEdit, onDel
           <h3 className="mt-3 text-base font-semibold text-panel-text">{emptyCopy.title}</h3>
           <p className="mt-1 max-w-sm text-sm text-panel-text-muted">{emptyCopy.description}</p>
         </div>
-      ) : (
-        <div className="divide-y divide-panel-border">
-          {visibleTasks.map((task, index) => (
-            <TaskAgendaItem
-              key={task.id}
-              task={task}
-              isFirst={index === 0}
-              isLast={index === visibleTasks.length - 1}
-              isMenuOpen={openMenuId === task.id}
-              onToggleMenu={() => setOpenMenuId(openMenuId === task.id ? null : task.id)}
-              onCloseMenu={() => setOpenMenuId(null)}
-              onEdit={onEdit ? () => onEdit(task) : undefined}
-              onDelete={onDelete ? () => onDelete(task) : undefined}
-              onOpenAnswerSheet={onOpenAnswerSheet}
-              onCompleteTask={task.isBacklog ? undefined : onCompleteTask}
-            />
+      ) : taskGroups ? (
+        <div>
+          {taskGroups.map((group) => (
+            <div key={group.label}>
+              <GroupHeader group={group} groupBy={groupBy} />
+              <div className="divide-y divide-panel-border">{renderTaskList(group.tasks)}</div>
+            </div>
           ))}
         </div>
+      ) : (
+        <div className="divide-y divide-panel-border">{renderTaskList(visibleTasks)}</div>
       )}
     </section>
   )
