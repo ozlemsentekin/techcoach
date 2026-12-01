@@ -268,6 +268,11 @@ export default function TodayPage() {
     }
   }
 
+  // Göreve başlama saati notu (HH:MM ya da null). Hata kart içinde gösterilsin diye fırlatılır.
+  const handleSaveStartTime = async (task, actualStartTime) => {
+    applyDayResult(task.date, await updateTask(task.date, task.id, { actualStartTime }))
+  }
+
   const handleSaveNotes = async (task, notes) => {
     const updatedTasks = await updateTask(task.date, task.id, { notes })
     applyDayResult(task.date, updatedTasks)
@@ -420,6 +425,7 @@ export default function TodayPage() {
             onSaveReadingProgress={handleSaveReadingProgress}
             onSaveQuestionCount={handleSaveQuestionCount}
             onSaveNotes={handleSaveNotes}
+            onSaveStartTime={handleSaveStartTime}
           />
         </div>
       </div>

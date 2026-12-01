@@ -213,6 +213,11 @@ function StudyHistoryRow({ item, onOpen, onEditDuration }) {
       </td>
       <td className="px-2 py-3 text-center">
         <SpentTimeControl item={item} onEdit={onEditDuration} />
+        {item.actualStartTime ? (
+          <div className="text-[10px] text-panel-text-muted" title="Öğrencinin not ettiği başlangıç saati">
+            Başl. {item.actualStartTime}
+          </div>
+        ) : null}
       </td>
       <td className="px-3 py-3 text-center">
         <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${successTone(item.successRate)}`}>
@@ -260,6 +265,7 @@ function StudyHistoryCard({ item, onOpen, onEditDuration }) {
           <span className="text-panel-text-muted">{item.blank} B</span>
           {item.mistakePhotoStatus ? <PhotoStatusIcon status={item.mistakePhotoStatus} /> : null}
           {item.source === 'task' ? <SpentTimeControl item={item} onEdit={onEditDuration} compact /> : null}
+          {item.actualStartTime ? <span className="font-normal text-panel-text-muted">Başl. {item.actualStartTime}</span> : null}
         </div>
         <ViewAnswersButton item={item} onClick={onOpen} />
       </div>

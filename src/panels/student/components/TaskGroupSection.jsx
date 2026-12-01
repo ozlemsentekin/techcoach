@@ -13,6 +13,7 @@ export default function TaskGroupSection({
   tasks,
   onOpenDetails,
   onCompleteTask,
+  onSaveStartTime,
   onUndoComplete,
   showLessonLabel = false,
   getLessonLabel,
@@ -65,6 +66,7 @@ export default function TaskGroupSection({
               lessonLabel={getLessonLabel ? getLessonLabel(task) : subject}
               onOpenDetails={onOpenDetails}
               onCompleteTask={onCompleteTask}
+              onSaveStartTime={onSaveStartTime}
               onUndoComplete={onUndoComplete}
               showLessonLabel={showLessonLabel}
               emphasizeTime={emphasizeTime}
