@@ -16,6 +16,7 @@ import ConfirmationDialog from '../../shared/ConfirmationDialog'
 import DailyPlanTable from '../components/DailyPlanTable'
 import OnboardingChecklist from '../components/OnboardingChecklist'
 import { completeTaskDirect, resolveCompletionFlow } from '../../shared/taskCompletion'
+import useTaskDurationPrompt from '../../student/components/useTaskDurationPrompt'
 import { useBillingGate } from '../../../context/useBillingGate'
 
 const AddTaskDrawer = lazy(() => import('../components/AddTaskDrawer'))
@@ -207,6 +208,7 @@ export default function DashboardPage() {
   const [deletingTask, setDeletingTask] = useState(null)
   const [answerSheetTask, setAnswerSheetTask] = useState(null)
   const [completingTask, setCompletingTask] = useState(null)
+  const { askDuration, durationPrompt } = useTaskDurationPrompt()
   const [schoolSchedule, setSchoolSchedule] = useState([])
   const [schoolHolidays, setSchoolHolidays] = useState([])
   const [teacherLessonSchedule, setTeacherLessonSchedule] = useState([])
@@ -433,7 +435,8 @@ export default function DashboardPage() {
   const handleCompleteTask = async (task) => {
     if (resolveCompletionFlow(task) === 'direct') {
       try {
-        await completeTaskDirect(task, selectedStudentId)
+        const spentMinutes = await askDuration(task)
+        await completeTaskDirect(task, selectedStudentId, spentMinutes)
         refreshTasks()
         showBanner('Görev tamamlandı.')
       } catch (err) {
@@ -553,6 +556,7 @@ export default function DashboardPage() {
         />
       ) : null}
 
+      {durationPrompt}
       {completingTask ? (
         <Suspense fallback={<LoadingState label="Yükleniyor..." />}>
           <TaskCompletionFlow

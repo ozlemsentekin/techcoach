@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Camera, Trash2, X } from 'lucide-react'
-import { saveSimpleTaskResult } from '../../../services/taskService'
+import { patchTask, saveSimpleTaskResult } from '../../../services/taskService'
+import { buildSpentTimePatch } from '../../shared/taskCompletion'
 import MistakePhotoCaptureModal from './MistakePhotoCaptureModal'
+import useTaskDurationPrompt from './useTaskDurationPrompt'
 
 // "Basit kitap" (içerik/cevap anahtarı hiç girilmemiş) görevleri için sonuç girişi: kitapta test
 // yoksa soru-soru optik yapılamaz, öğrenci sadece toplam doğru/yanlış/boş sayısını girer ve
@@ -16,6 +18,7 @@ export default function TaskSimpleResultModal({ task, studentId, onClose, onSave
   const [showPhotoCapture, setShowPhotoCapture] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const { askDuration, durationPrompt } = useTaskDurationPrompt()
 
   const wrongCountNumber = Number(wrongCount) || 0
   const canAddMorePhotos = wrongCountNumber > 0 && photos.length < wrongCountNumber
@@ -42,7 +45,18 @@ export default function TaskSimpleResultModal({ task, studentId, onClose, onSave
         },
         studentId,
       )
-      onSaved?.(updatedTask)
+      // İsteğe bağlı "kaç dakika sürdü?" sorusu (soru bankası / okul ödevi).
+      setSaving(false)
+      let finalTask = updatedTask
+      const spentMinutes = await askDuration({ ...task, ...updatedTask })
+      if (spentMinutes) {
+        try {
+          finalTask = await patchTask(task.id, buildSpentTimePatch(updatedTask, spentMinutes), studentId)
+        } catch {
+          // Sonuç kaydedildi; süre yazılamadıysa akışı bozmadan devam et.
+        }
+      }
+      onSaved?.(finalTask)
     } catch (err) {
       setError(err.message || 'Sonuç kaydedilemedi.')
     } finally {
@@ -150,6 +164,8 @@ export default function TaskSimpleResultModal({ task, studentId, onClose, onSave
           </button>
         </div>
       </div>
+
+      {durationPrompt}
 
       {showPhotoCapture ? (
         <MistakePhotoCaptureModal

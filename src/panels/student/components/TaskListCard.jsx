@@ -20,7 +20,7 @@ import {
 import { calculateNet } from '../../../utils/netCalculator'
 import { getAssignmentStatus } from '../../../utils/assignmentStatus'
 import { parseAssignmentDetails } from '../../../utils/assignmentDetails'
-import { daysLate, formatDateShort, formatSecondsAsTimer, taskTimeState, todayISODate } from '../../../utils/time'
+import { daysLate, formatDateShort, taskTimeState, todayISODate } from '../../../utils/time'
 import { BREAK_TASK_TYPES, HOMEWORK_TASK_TYPES, TASK_TYPES } from '../../../data/taskTypes'
 import { SUBJECT_STYLES, DEFAULT_SUBJECT_STYLE } from './subjectStyles'
 
@@ -94,19 +94,6 @@ function getSecondaryItems(task, details) {
   return items
 }
 
-function isTimerRunning(task) {
-  return Boolean(task.timerStartedAt) && !task.timerStoppedAt && !['tamamlandi', 'kismen-tamamlandi', 'yeniden-planlandi'].includes(task.status)
-}
-
-function getElapsedSeconds(task, nowMs) {
-  if (task.timerElapsedSeconds !== undefined) return task.timerElapsedSeconds
-  if (!isTimerRunning(task)) return 0
-
-  const startedMs = new Date(task.timerStartedAt).getTime()
-  if (!Number.isFinite(startedMs)) return 0
-
-  return Math.max(0, Math.floor((nowMs - startedMs) / 1000))
-}
 
 function shouldOpenCompletionFlow(task) {
   return task.resourceType === 'soru_bankasi' || task.resourceType === 'okuma_kitabi'
@@ -184,7 +171,6 @@ export default function TaskListCard({
   task,
   lessonLabel,
   onOpenDetails,
-  onStartTimer,
   onCompleteTask,
   onUndoComplete,
   showLessonLabel = true,
@@ -256,17 +242,11 @@ export default function TaskListCard({
   const showQuickFinishButton = (isBreakTask || isActivityTask) && isActive && !isCompletedStatus && Boolean(onCompleteTask)
   const showActionButton = !isTeacherLessonSlot && !isActivityTask && !isBreakTask
   const showActionColumn = showActionButton || showUndoButton
-  const showTimerControl =
-    showActionButton &&
-    HOMEWORK_TASK_TYPES.has(task.taskType) &&
-    task.resourceType === 'soru_bankasi' &&
-    !['tamamlandi', 'yeniden-planlandi'].includes(task.status)
-  const timerRunning = isTimerRunning(task)
-  const [nowMs, setNowMs] = useState(0)
-  const elapsedSeconds = getElapsedSeconds(task, nowMs)
+  // Sayaç kaldırıldı; tamamlarken isteğe bağlı girilen süre (timerElapsedSeconds) varsa gösterilir.
+  const spentSeconds = Number(task.timerElapsedSeconds) || 0
 
-  // Buton bazlı işlem durumu: 'complete' | 'undo' | 'timer'. onCompleteTask/onUndoComplete/
-  // onStartTimer bir Promise döndürdüğü sürece, istek tamamlanana kadar ilgili buton
+  // Buton bazlı işlem durumu: 'complete' | 'undo'. onCompleteTask/onUndoComplete
+  // bir Promise döndürdüğü sürece, istek tamamlanana kadar ilgili buton
   // "yükleniyor" gösterir ve tüm aksiyon butonları devre dışı kalır (çift tıklama önlenir).
   const [pendingAction, setPendingAction] = useState(null)
   const isMountedRef = useRef(true)
@@ -285,18 +265,6 @@ export default function TaskListCard({
   }
 
   const isActionPending = pendingAction === 'complete' || pendingAction === 'undo'
-
-  useEffect(() => {
-    if (!timerRunning) return undefined
-
-    const updateNow = () => setNowMs(Date.now())
-    const timeout = window.setTimeout(updateNow, 0)
-    const interval = window.setInterval(updateNow, 1000)
-    return () => {
-      window.clearTimeout(timeout)
-      window.clearInterval(interval)
-    }
-  }, [timerRunning])
 
   const handleCardKeyDown = (event) => {
     if (!isOpenableRow) return
@@ -380,36 +348,10 @@ export default function TaskListCard({
 
   const actionNode = showActionColumn ? (
     <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:w-[156px] lg:grid-cols-1">
-      {showTimerControl ? (
-        <button
-          type="button"
-          onClick={(event) => {
-            event.stopPropagation()
-            if (!timerRunning && onStartTimer) runAction('timer', () => onStartTimer(task))
-          }}
-          aria-label={`${task.title} - Sayaç Başlat`}
-          disabled={timerRunning || !onStartTimer || Boolean(pendingAction)}
-          className={`inline-flex h-9 w-full items-center justify-center gap-2 rounded-[12px] border px-2.5 text-[11px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-student-theme-primary disabled:cursor-not-allowed disabled:opacity-70 sm:h-11 sm:px-3 sm:text-xs ${
-            timerRunning
-              ? 'border-student-theme-primary/30 bg-student-theme-soft text-student-theme-text'
-              : 'border-student-theme-primary/30 bg-panel-surface text-student-theme-text hover:bg-student-theme-soft'
-          }`}
-        >
-          {pendingAction === 'timer' ? (
-            <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-          ) : (
-            <Timer size={14} aria-hidden="true" />
-          )}
-          {pendingAction === 'timer'
-            ? 'Başlatılıyor...'
-            : timerRunning
-              ? formatSecondsAsTimer(elapsedSeconds)
-              : 'Sayaç Başlat'}
-        </button>
-      ) : task.timerElapsedSeconds ? (
+      {spentSeconds > 0 ? (
         <span className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-[12px] bg-panel-surface-soft px-2.5 text-[11px] font-semibold text-panel-text-muted sm:h-11 sm:px-3 sm:text-xs">
           <Timer size={14} aria-hidden="true" />
-          {formatSecondsAsTimer(elapsedSeconds)}
+          {Math.max(1, Math.round(spentSeconds / 60))} dk
         </span>
       ) : null}
 

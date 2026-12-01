@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
+import useTaskDurationPrompt from './useTaskDurationPrompt'
 
 function buildResultMessage({ task, completedQuestionCount, status }) {
   if (task.targetQuestionCount && completedQuestionCount < task.targetQuestionCount) {
@@ -15,6 +16,7 @@ function buildResultMessage({ task, completedQuestionCount, status }) {
 export default function QuestionCountModal({ task, onSave, onClose }) {
   const [completedQuestionCount, setCompletedQuestionCount] = useState(0)
   const [result, setResult] = useState(null)
+  const { askDuration, durationPrompt } = useTaskDurationPrompt()
 
   const max = task.targetQuestionCount || undefined
 
@@ -24,8 +26,10 @@ export default function QuestionCountModal({ task, onSave, onClose }) {
     setCompletedQuestionCount(clamped)
   }
 
-  const handleSubmit = (status) => {
-    onSave({ completedQuestionCount, status })
+  const handleSubmit = async (status) => {
+    // İsteğe bağlı "kaç dakika sürdü?" sorusu; girilen dakika kayıtla birlikte gönderilir.
+    const spentMinutes = await askDuration(task)
+    onSave({ completedQuestionCount, status, spentMinutes })
     setResult(buildResultMessage({ task, completedQuestionCount, status }))
   }
 
@@ -89,6 +93,7 @@ export default function QuestionCountModal({ task, onSave, onClose }) {
           </div>
         </div>
       </div>
+      {durationPrompt}
     </div>
   )
 }

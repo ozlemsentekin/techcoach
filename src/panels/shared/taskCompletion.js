@@ -17,15 +17,46 @@ export function buildTimerStopUpdates(task, stoppedAt) {
   return updates
 }
 
+// Süre artık sayaçla tutulmuyor; öğrenci tamamlama sonunda isteğe bağlı olarak dakika girer
+// (TaskDurationPrompt). Girilen değer updates.spentMinutes ile gelir ve timer_elapsed_seconds'a
+// yazılır. Eski, hâlâ "çalışıyor" görünen sayaçlar (timerStartedAt dolu) tamamlanırken durdurulur.
 export function buildCompletionUpdates(task, updates) {
-  const completedAt = updates.completedAt || new Date().toISOString()
-  const shouldStopTimer = TIMER_STOP_STATUSES.has(updates.status)
+  const { spentMinutes, ...rest } = updates
+  const completedAt = rest.completedAt || new Date().toISOString()
+  const shouldStopTimer = TIMER_STOP_STATUSES.has(rest.status)
 
   return {
-    ...updates,
+    ...rest,
     completedAt,
     ...(shouldStopTimer ? buildTimerStopUpdates(task, completedAt) : {}),
+    ...buildSpentTimeUpdates(spentMinutes),
   }
+}
+
+// Kullanıcının girdiği dakika → timerElapsedSeconds. Boş/geçersiz değer hiçbir şey yazmaz.
+export function buildSpentTimeUpdates(spentMinutes) {
+  const minutes = Number(spentMinutes)
+  if (spentMinutes == null || !Number.isFinite(minutes) || minutes <= 0) return {}
+  return { timerElapsedSeconds: Math.round(minutes * 60) }
+}
+
+// Tamamlanmış bir göreve sonradan süre yazmak için patch gövdesi.
+export function buildSpentTimePatch(task, spentMinutes) {
+  return { ...buildTimerStopUpdates(task, new Date().toISOString()), ...buildSpentTimeUpdates(spentMinutes) }
+}
+
+// Tamamlama sonunda "kaç dakika sürdü?" sorulan görevler: soru bankası ödevleri (eski 'odev' +
+// soru_bankasi kaydı dahil) ve okul ödevleri. Soru her ekranda opsiyoneldir.
+export function shouldAskTaskDuration(task) {
+  if (!task) return false
+  if (task.taskType === 'soru-bankasi-odevi' || task.taskType === 'okul-odevi') return true
+  return task.taskType === 'odev' && task.resourceType === 'soru_bankasi'
+}
+
+// Görevde daha önce girilmiş süre varsa popup'ı önceden doldurmak için dakika değeri.
+export function getSavedSpentMinutes(task) {
+  const seconds = Number(task?.timerElapsedSeconds) || 0
+  return seconds > 0 ? Math.max(1, Math.round(seconds / 60)) : null
 }
 
 // Bir görev "Tamamla" denince hangi ekranı açmalı?
@@ -46,6 +77,6 @@ export function resolveCompletionFlow(task) {
 }
 
 // 'direct' tipli görevi (mola, spor, serbest zaman, konu çalışması...) tek adımda tamamlar.
-export function completeTaskDirect(task, studentId) {
-  return patchTask(task.id, buildCompletionUpdates(task, { status: 'tamamlandi' }), studentId)
+export function completeTaskDirect(task, studentId, spentMinutes) {
+  return patchTask(task.id, buildCompletionUpdates(task, { status: 'tamamlandi', spentMinutes }), studentId)
 }

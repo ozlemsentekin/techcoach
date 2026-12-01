@@ -307,16 +307,17 @@ function getCompletionTimestampLabel(task) {
   return formatCompletionTimestamp(task.completedAt)
 }
 
-// Tamamlanan görevde sayaç tutulduysa süreyi ("12 dk") döndürür; sayaç yoksa null
-// (çağıran taraf null'ı "süre yok" olarak gösterir).
+// Tamamlanan görevde süre girildiyse ("12 dk") döndürür; yoksa null (çağıran taraf null'ı
+// "süre yok" olarak gösterir). Süre artık tamamlarken isteğe bağlı dakika olarak giriliyor;
+// timerStartedAt'li dal eski sayaç kayıtları içindir.
 function getCompletionDurationLabel(task) {
   if (task.status !== 'tamamlandi') return null
-  if (!task.timerStartedAt) return null
 
   const savedSeconds = Number(task.timerElapsedSeconds)
-  if (Number.isFinite(savedSeconds) && savedSeconds >= 0) {
+  if (task.timerElapsedSeconds != null && Number.isFinite(savedSeconds) && savedSeconds > 0) {
     return formatCompletionDuration(savedSeconds)
   }
+  if (!task.timerStartedAt) return null
 
   const startedMs = new Date(task.timerStartedAt).getTime()
   const endedMs = new Date(task.completedAt || task.timerStoppedAt).getTime()
@@ -345,7 +346,7 @@ function isTaskGraded(task) {
 }
 
 // Kartın en altındaki tamamlanma satırı: "Tamamlandı: 2 Eylül · 17:03 (12 dk)".
-// Sayaç tutulmadıysa parantez içinde "süre yok" yazar. Eklenme etiketi (CreatorNote)
+// Süre girilmediyse parantez içinde "süre yok" yazar. Eklenme etiketi (CreatorNote)
 // bu satırın üstünde durur.
 function CompletionTimerNote({ durationLabel, completedAtLabel }) {
   if (!completedAtLabel) return null

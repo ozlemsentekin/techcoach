@@ -1,13 +1,11 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { X, Camera } from 'lucide-react'
-import StudyTimer from './StudyTimer'
 import QuestionCounter from './QuestionCounter'
 
 export default function TaskFocusScreen({
   task,
   onClose,
   onFinishSession,
-  onStartTimer,
   onToggleSubGoal,
   onSubmitReflection,
   onOpenHomeworkModal,
@@ -16,7 +14,6 @@ export default function TaskFocusScreen({
   const [showStuckForm, setShowStuckForm] = useState(false)
   const [stuckNote, setStuckNote] = useState('')
   const [reflectionAnswers, setReflectionAnswers] = useState({})
-  const elapsedRef = useRef(0)
 
   if (task.taskType === 'gunluk-degerlendirme') {
     return (
@@ -79,8 +76,6 @@ export default function TaskFocusScreen({
             Şu an yalnızca bu {task.durationMinutes} dakikaya odaklan. Geri kalanını TechCoach takip ediyor.
           </p>
         )}
-
-        <StudyTimer onElapsedChange={(seconds) => (elapsedRef.current = seconds)} onStart={() => onStartTimer?.(task)} />
 
         {task.targetQuestionCount ? (
           <QuestionCounter value={questionCount} target={task.targetQuestionCount} onChange={setQuestionCount} />
@@ -150,7 +145,6 @@ export default function TaskFocusScreen({
             type="button"
             onClick={() =>
               onFinishSession({
-                elapsedSeconds: elapsedRef.current,
                 completedQuestionCount: questionCount,
                 stuckNote,
               })
