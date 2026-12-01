@@ -20,6 +20,7 @@ import Button from '../../ui/Button'
 import LoadingState from '../../shared/LoadingState'
 import WeeklyPlannerGrid from '../components/WeeklyPlannerGrid'
 import { completeTaskDirect, resolveCompletionFlow } from '../../shared/taskCompletion'
+import useTaskDurationPrompt from '../../student/components/useTaskDurationPrompt'
 import UnscheduledTasksPanel from '../../shared/UnscheduledTasksPanel'
 
 const AddTaskDrawer = lazy(() => import('../components/AddTaskDrawer'))
@@ -56,6 +57,7 @@ export default function WeeklyPlanPage() {
   const [managingSlot, setManagingSlot] = useState(null)
   const [answerSheetTask, setAnswerSheetTask] = useState(null)
   const [completingTask, setCompletingTask] = useState(null)
+  const { askDuration, durationPrompt } = useTaskDurationPrompt()
   const [banner, setBanner] = useState('')
 
   // authUser.id'ye bağlı: admin bir veliyi impersonate ettiğinde ParentApp yeniden mount
@@ -188,7 +190,8 @@ export default function WeeklyPlanPage() {
 
   const handleCompleteTask = async (task) => {
     if (resolveCompletionFlow(task) === 'direct') {
-      await completeTaskDirect(task, selectedStudentId)
+      const spentMinutes = await askDuration(task)
+      await completeTaskDirect(task, selectedStudentId, spentMinutes)
       await refresh()
       showBanner('Görev tamamlandı.')
       return
@@ -501,6 +504,7 @@ export default function WeeklyPlanPage() {
             </Suspense>
           ) : null}
 
+          {durationPrompt}
           {completingTask ? (
             <Suspense fallback={<LoadingState label="Yükleniyor..." />}>
               <TaskCompletionFlow

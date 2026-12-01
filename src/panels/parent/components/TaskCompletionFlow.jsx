@@ -48,6 +48,7 @@ export default function TaskCompletionFlow({ task, studentId, onClose, onComplet
             task.id,
             buildCompletionUpdates(task, {
               completedQuestionCount: payload.completedQuestionCount,
+              spentMinutes: payload.spentMinutes,
               status: payload.status,
             }),
             studentId,
@@ -69,6 +70,7 @@ export default function TaskCompletionFlow({ task, studentId, onClose, onComplet
             buildCompletionUpdates(task, {
               completedPageCount: payload.completedPageCount,
               currentPageNumber: payload.currentPageNumber,
+              spentMinutes: payload.spentMinutes,
               status: payload.status,
             }),
             studentId,

@@ -143,7 +143,6 @@ function ViewModeMenu({ value, onChange }) {
 
 export default function TaskListSection({
   tasks,
-  onStartTimer,
   onComplete,
   onUndoComplete,
   onPartialComplete,
@@ -254,7 +253,6 @@ export default function TaskListSection({
               subject={group.label}
               tasks={group.tasks}
               onOpenDetails={openTask}
-              onStartTimer={onStartTimer}
               onCompleteTask={onComplete}
               onUndoComplete={onUndoComplete}
               showLessonLabel={viewMode === 'time'}

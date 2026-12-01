@@ -18,6 +18,7 @@ import TaskListSection from '../components/TaskListSection'
 import LoadingState from '../../shared/LoadingState'
 import { TIMER_STOP_STATUSES, buildTimerStopUpdates, buildCompletionUpdates } from '../../shared/taskCompletion'
 import { useBillingGate } from '../../../context/useBillingGate'
+import useTaskDurationPrompt from '../components/useTaskDurationPrompt'
 
 const SessionCompletionModal = lazy(() => import('../components/SessionCompletionModal'))
 const RescheduleTaskModal = lazy(() => import('../components/RescheduleTaskModal'))
@@ -43,6 +44,7 @@ export default function TodayPage() {
   const [checkIn, setCheckIn] = useState(null)
   const [focusTaskId, setFocusTaskId] = useState(null)
   const [pendingSession, setPendingSession] = useState(null)
+  const { askDuration, durationPrompt } = useTaskDurationPrompt()
   const [reschedulingTask, setReschedulingTask] = useState(null)
   const [showHomeworkModal, setShowHomeworkModal] = useState(false)
   const [showStressModal, setShowStressModal] = useState(false)
@@ -166,46 +168,10 @@ export default function TodayPage() {
     }
   }
 
-  const handleStartTimer = async (task) => {
-    try {
-      const startedAt = new Date().toISOString()
-      applyDayResult(
-        task.date,
-        await updateTask(task.date, task.id, {
-          status: 'devam-ediyor',
-          timerStartedAt: startedAt,
-          timerStoppedAt: null,
-          timerElapsedSeconds: null,
-        }),
-      )
-      setBanner('Sayaç başlatıldı.')
-    } catch (err) {
-      setLoadError(err.message)
-    }
-  }
-
-  const handleFocusTimerStart = async (task) => {
-    if (task.timerStartedAt) return
-
-    try {
-      const startedAt = new Date().toISOString()
-      applyDayResult(
-        task.date,
-        await updateTask(task.date, task.id, {
-          status: 'devam-ediyor',
-          timerStartedAt: startedAt,
-          timerStoppedAt: null,
-          timerElapsedSeconds: null,
-        }),
-      )
-    } catch (err) {
-      setLoadError(err.message)
-    }
-  }
-
   const handleCompleteInline = async (task) => {
     try {
-      applyDayResult(task.date, await updateTask(task.date, task.id, buildCompletionUpdates(task, { status: 'tamamlandi' })))
+      const spentMinutes = await askDuration(task)
+      applyDayResult(task.date, await updateTask(task.date, task.id, buildCompletionUpdates(task, { status: 'tamamlandi', spentMinutes })))
     } catch (err) {
       setLoadError(err.message || 'Görev tamamlanamadı.')
     }
@@ -231,7 +197,8 @@ export default function TodayPage() {
 
   const handlePartialComplete = async (task) => {
     try {
-      applyDayResult(task.date, await updateTask(task.date, task.id, buildCompletionUpdates(task, { status: 'kismen-tamamlandi' })))
+      const spentMinutes = await askDuration(task)
+      applyDayResult(task.date, await updateTask(task.date, task.id, buildCompletionUpdates(task, { status: 'kismen-tamamlandi', spentMinutes })))
     } catch (err) {
       setLoadError(err.message || 'Görev güncellenemedi.')
     }
@@ -277,6 +244,7 @@ export default function TodayPage() {
         await updateTask(task.date, task.id, buildCompletionUpdates(task, {
           completedPageCount: payload.completedPageCount,
           currentPageNumber: payload.currentPageNumber,
+          spentMinutes: payload.spentMinutes,
           status: payload.status,
         })),
       )
@@ -291,6 +259,7 @@ export default function TodayPage() {
         task.date,
         await updateTask(task.date, task.id, buildCompletionUpdates(task, {
           completedQuestionCount: payload.completedQuestionCount,
+          spentMinutes: payload.spentMinutes,
           status: payload.status,
         })),
       )
@@ -319,14 +288,17 @@ export default function TodayPage() {
     setTasks(await toggleSubGoal(date, focusTaskId, index))
   }
 
-  const handleFinishSession = ({ elapsedSeconds, completedQuestionCount, stuckNote }) => {
+  const handleFinishSession = ({ completedQuestionCount, stuckNote }) => {
     const task = focusTask
     setFocusTaskId(null)
-    setPendingSession({ task, elapsedSeconds, completedQuestionCount, stuckNote })
+    setPendingSession({ task, completedQuestionCount, stuckNote })
   }
 
   const handleSaveSession = async (payload) => {
-    const { task, elapsedSeconds, stuckNote } = pendingSession
+    const { task, stuckNote } = pendingSession
+    // Sayaç kaldırıldı: süre en sonda isteğe bağlı olarak dakika cinsinden sorulur.
+    const spentMinutes = await askDuration(task)
+    const elapsedSeconds = (Number(spentMinutes) || 0) * 60
     setTasks(
       await updateTask(date, task.id, buildCompletionUpdates(task, {
         completedQuestionCount: payload.completedQuestionCount,
@@ -337,6 +309,7 @@ export default function TodayPage() {
         emotion: payload.emotion,
         notes: payload.note,
         status: payload.status,
+        spentMinutes,
       })),
     )
     await addSession({
@@ -438,7 +411,6 @@ export default function TodayPage() {
         <div className="order-1 md:order-none">
           <TaskListSection
             tasks={listTasks}
-            onStartTimer={handleStartTimer}
             onComplete={handleCompleteInline}
             onUndoComplete={handleUndoComplete}
             onPartialComplete={handlePartialComplete}
@@ -458,7 +430,6 @@ export default function TodayPage() {
             task={focusTask}
             onClose={() => setFocusTaskId(null)}
             onFinishSession={handleFinishSession}
-            onStartTimer={handleFocusTimerStart}
             onToggleSubGoal={handleToggleSubGoal}
             onSubmitReflection={handleSubmitReflection}
             onOpenHomeworkModal={() => (billingRestricted ? promptPayment() : setShowHomeworkModal(true))}
@@ -476,6 +447,8 @@ export default function TodayPage() {
           />
         </Suspense>
       ) : null}
+
+      {durationPrompt}
 
       {reschedulingTask ? (
         <Suspense fallback={<LoadingState label="Yükleniyor..." />}>

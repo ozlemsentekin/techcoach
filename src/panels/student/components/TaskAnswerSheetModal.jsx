@@ -15,6 +15,8 @@ import SuccessCelebration from '../../shared/SuccessCelebration'
 import WrongQuestionGalleryModal from '../../shared/WrongQuestionGalleryModal'
 import MistakePhotoCaptureModal from './MistakePhotoCaptureModal'
 import MistakeBookletQuestionsModal from '../../shared/MistakeBookletQuestionsModal'
+import useTaskDurationPrompt from './useTaskDurationPrompt'
+import { buildSpentTimePatch } from '../../shared/taskCompletion'
 
 // Bir testin fotoğraflı yanlış/boş sorularını WrongQuestionGalleryModal item şekline çevirir.
 function buildGalleryItems(test, photosMap, result) {
@@ -263,6 +265,7 @@ export default function TaskAnswerSheetModal({ task, lessonLabel, photoMode = 'e
   const [gallery, setGallery] = useState(null)
   const [celebrate, setCelebrate] = useState(false)
   const [bookletTestId, setBookletTestId] = useState(null)
+  const { askDuration, durationPrompt } = useTaskDurationPrompt()
 
   useEffect(() => {
     let ignore = false
@@ -307,6 +310,7 @@ export default function TaskAnswerSheetModal({ task, lessonLabel, photoMode = 'e
   const handleSave = async () => {
     setSaving(true)
     setError('')
+    const isRegrade = canRegrade && allGraded
     try {
       const payload = (tests || []).map((test) => ({ testId: test.id, answers: answersByTest[test.id] || {} }))
       const updatedTask = await saveTaskAnswers(task.id, payload, studentId)
@@ -320,7 +324,21 @@ export default function TaskAnswerSheetModal({ task, lessonLabel, photoMode = 'e
       ) {
         setCelebrate(true)
       }
-      onSaved(updatedTask)
+      // Görev tamamlandıysa (yeniden değerlendirme hariç) isteğe bağlı süre sorusu; onSaved süre
+      // adımı bitince çağrılır ki veli akışında modal popup'tan önce kapanmasın.
+      let finalTask = updatedTask
+      if (!isRegrade && DONE_STATUSES.includes(updatedTask.status)) {
+        setSaving(false)
+        const spentMinutes = await askDuration({ ...task, ...updatedTask })
+        if (spentMinutes) {
+          try {
+            finalTask = await patchTask(task.id, buildSpentTimePatch(updatedTask, spentMinutes), studentId)
+          } catch (err) {
+            setError(`Cevaplar kaydedildi ama süre kaydedilemedi: ${err.message}`)
+          }
+        }
+      }
+      onSaved(finalTask)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -573,6 +591,8 @@ export default function TaskAnswerSheetModal({ task, lessonLabel, photoMode = 'e
           onSave={handleSavePhoto}
         />
       ) : null}
+
+      {durationPrompt}
 
       {celebrate ? <SuccessCelebration onClose={() => setCelebrate(false)} /> : null}
 

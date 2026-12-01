@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
+import useTaskDurationPrompt from './useTaskDurationPrompt'
 
 function buildResultMessage({ task, completedPageCount, status }) {
   if (task.targetPageCount && completedPageCount < task.targetPageCount) {
@@ -16,9 +17,13 @@ export default function ReadingProgressModal({ task, onSave, onClose }) {
   const [completedPageCount, setCompletedPageCount] = useState(0)
   const [currentPageNumber, setCurrentPageNumber] = useState(task.currentPageNumber || '')
   const [result, setResult] = useState(null)
+  const { askDuration, durationPrompt } = useTaskDurationPrompt()
 
-  const handleSubmit = (status) => {
+  const handleSubmit = async (status) => {
+    // İsteğe bağlı "kaç dakika sürdü?" sorusu (yalnız okul ödevi gibi süre sorulan türlerde açılır).
+    const spentMinutes = await askDuration(task)
     onSave({
+      spentMinutes,
       completedPageCount,
       currentPageNumber: currentPageNumber === '' ? undefined : Number(currentPageNumber),
       status,
@@ -96,6 +101,7 @@ export default function ReadingProgressModal({ task, onSave, onClose }) {
           </div>
         </div>
       </div>
+      {durationPrompt}
     </div>
   )
 }
