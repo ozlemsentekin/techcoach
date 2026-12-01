@@ -152,6 +152,7 @@ export default function TaskListSection({
   onSaveReadingProgress,
   onSaveQuestionCount,
   onSaveNotes,
+  onSaveStartTime,
 }) {
   const [filter, setFilter] = useState('pending')
   const [viewMode, setViewMode] = useState('time')
@@ -254,6 +255,7 @@ export default function TaskListSection({
               tasks={group.tasks}
               onOpenDetails={openTask}
               onCompleteTask={onComplete}
+              onSaveStartTime={onSaveStartTime}
               onUndoComplete={onUndoComplete}
               showLessonLabel={viewMode === 'time'}
               getLessonLabel={viewMode === 'time' ? lessonLabelFor : undefined}

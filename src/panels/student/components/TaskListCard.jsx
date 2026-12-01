@@ -23,6 +23,8 @@ import { parseAssignmentDetails } from '../../../utils/assignmentDetails'
 import { daysLate, formatDateShort, taskTimeState, todayISODate } from '../../../utils/time'
 import { BREAK_TASK_TYPES, HOMEWORK_TASK_TYPES, TASK_TYPES } from '../../../data/taskTypes'
 import { SUBJECT_STYLES, DEFAULT_SUBJECT_STYLE } from './subjectStyles'
+import TaskStartTimeControl from './TaskStartTimeControl'
+import { shouldAskTaskDuration } from '../../shared/taskCompletion'
 
 const STATUS_ICONS = { Circle, Timer, CheckCircle2, Eye, HelpCircle, RotateCcw, AlertTriangle, BookOpen }
 
@@ -173,6 +175,7 @@ export default function TaskListCard({
   onOpenDetails,
   onCompleteTask,
   onUndoComplete,
+  onSaveStartTime,
   showLessonLabel = true,
   emphasizeTime = false,
   timeline = false,
@@ -244,6 +247,10 @@ export default function TaskListCard({
   const showActionColumn = showActionButton || showUndoButton
   // Sayaç kaldırıldı; tamamlarken isteğe bağlı girilen süre (timerElapsedSeconds) varsa gösterilir.
   const spentSeconds = Number(task.timerElapsedSeconds) || 0
+  // Başlangıç saati notu: soru bankası / okul ödevi kartlarında, isteğe bağlı.
+  const showStartTimeControl =
+    showActionButton && shouldAskTaskDuration(task) && task.status !== 'yeniden-planlandi' &&
+    (Boolean(onSaveStartTime) || Boolean(task.actualStartTime))
 
   // Buton bazlı işlem durumu: 'complete' | 'undo'. onCompleteTask/onUndoComplete
   // bir Promise döndürdüğü sürece, istek tamamlanana kadar ilgili buton
@@ -348,6 +355,10 @@ export default function TaskListCard({
 
   const actionNode = showActionColumn ? (
     <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:w-[156px] lg:grid-cols-1">
+      {showStartTimeControl ? (
+        <TaskStartTimeControl task={task} onSave={onSaveStartTime} readOnly={!onSaveStartTime} />
+      ) : null}
+
       {spentSeconds > 0 ? (
         <span className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-[12px] bg-panel-surface-soft px-2.5 text-[11px] font-semibold text-panel-text-muted sm:h-11 sm:px-3 sm:text-xs">
           <Timer size={14} aria-hidden="true" />
