@@ -1410,6 +1410,7 @@ async function listStudyHistoryHandler(request) {
         requestDb.query(`
           SELECT t.id AS task_id, t.title AS task_title, t.subject, t.task_type, t.status,
                  t.date AS task_date, t.completed_at, t.updated_at, t.test_results_json,
+                 t.timer_elapsed_seconds,
                  t.selected_test_ids_json, t.correct_count, t.wrong_count, t.blank_count,
                  t.target_question_count, t.resource_book_id, t.school_resource_id,
                  rb.name AS resource_book_name, rb.resource_type,
@@ -1514,6 +1515,8 @@ async function listStudyHistoryHandler(request) {
         taskId: row.task_id,
         taskTitle: row.task_title || undefined,
         taskType: row.task_type || undefined,
+        // Görev süresi (tamamlarken isteğe bağlı girilen dakika × 60). Çok testli görevde her satırda aynı.
+        spentSeconds: row.timer_elapsed_seconds > 0 ? Number(row.timer_elapsed_seconds) : null,
         testId,
         resourceBookId: row.resource_book_id || undefined,
         publisherName: row.publisher_name || undefined,
@@ -1587,6 +1590,8 @@ async function listStudyHistoryHandler(request) {
         taskId: row.task_id,
         taskTitle: row.task_title || undefined,
         taskType: row.task_type || undefined,
+        // Görev süresi (tamamlarken isteğe bağlı girilen dakika × 60). Çok testli görevde her satırda aynı.
+        spentSeconds: row.timer_elapsed_seconds > 0 ? Number(row.timer_elapsed_seconds) : null,
         testId: null,
         resourceBookId: row.resource_book_id || undefined,
         publisherName: row.publisher_name || undefined,
