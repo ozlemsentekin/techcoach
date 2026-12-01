@@ -1,14 +1,16 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, History, Image as ImageIcon, ImageOff, ScanLine, Search, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, History, Image as ImageIcon, ImageOff, Pencil, ScanLine, Search, Timer, X } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { getWrongQuestions } from '../../services/wrongQuestionService'
 import { matchesMissingPhotoHistory } from '../../utils/studyHistoryPhotoFilter'
 import { getStudyHistory } from '../../services/studyHistoryService'
+import { patchTask } from '../../services/taskService'
 import { authRequest } from '../../services/authClient'
 import { verifyMistakePhotoQuestionNumber } from '../../services/mistakePhotoService'
 import LoadingState from './LoadingState'
 import EmptyState from './EmptyState'
 import ManualOpticalAnswerModal from './ManualOpticalAnswerModal'
+import TaskDurationPrompt from '../student/components/TaskDurationPrompt'
 import { TASK_TYPES } from '../../data/taskTypes'
 
 const TaskAnswerSheetModal = lazy(() => import('../student/components/TaskAnswerSheetModal'))
@@ -122,6 +124,38 @@ function ViewAnswersButton({ item, onClick }) {
   )
 }
 
+function formatSpentTime(seconds) {
+  if (!seconds || seconds <= 0) return ''
+  const totalMinutes = Math.max(1, Math.round(seconds / 60))
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  if (!hours) return `${minutes} dk`
+  return minutes ? `${hours} sa ${minutes} dk` : `${hours} sa`
+}
+
+// Görev süresi + düzenleme kalemi. Süre görev başınadır; teste bağlı olmayan (manuel optik)
+// satırlarda görev olmadığından düzenlenemez.
+function SpentTimeControl({ item, onEdit, compact = false }) {
+  const label = formatSpentTime(item.spentSeconds)
+  const canEdit = item.source === 'task' && Boolean(item.taskId)
+  if (!canEdit) return <span className="text-xs text-panel-text-muted/60">—</span>
+  return (
+    <button
+      type="button"
+      onClick={onEdit}
+      title={label ? 'Süreyi düzenle (görevin toplam süresi)' : 'Süre ekle'}
+      aria-label={label ? `Süre ${label}, düzenle` : 'Süre ekle'}
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1 text-xs font-semibold transition-colors hover:bg-panel-blue-soft/50 ${
+        label ? 'text-panel-text' : 'text-panel-text-muted'
+      }`}
+    >
+      {compact ? <Timer size={13} aria-hidden="true" /> : null}
+      {label || 'Ekle'}
+      <Pencil size={11} className="text-panel-text-muted" aria-hidden="true" />
+    </button>
+  )
+}
+
 function NumCell({ value, className = '' }) {
   return <td className={`px-2 py-3 text-center text-sm tabular-nums ${className}`}>{value}</td>
 }
@@ -148,7 +182,7 @@ function DateTimeCell({ value }) {
   )
 }
 
-function StudyHistoryRow({ item, onOpen }) {
+function StudyHistoryRow({ item, onOpen, onEditDuration }) {
   const pages = pageRange(item)
   return (
     <tr className="border-b border-panel-border/50 last:border-0 hover:bg-panel-blue-soft/20">
@@ -177,6 +211,9 @@ function StudyHistoryRow({ item, onOpen }) {
       <td className="px-2 py-3 text-center">
         <PhotoStatusIcon status={item.mistakePhotoStatus} />
       </td>
+      <td className="px-2 py-3 text-center">
+        <SpentTimeControl item={item} onEdit={onEditDuration} />
+      </td>
       <td className="px-3 py-3 text-center">
         <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-bold tabular-nums ${successTone(item.successRate)}`}>
           %{item.successRate}
@@ -189,7 +226,7 @@ function StudyHistoryRow({ item, onOpen }) {
   )
 }
 
-function StudyHistoryCard({ item, onOpen }) {
+function StudyHistoryCard({ item, onOpen, onEditDuration }) {
   const date = parseDate(item.occurredAt)
   const pages = pageRange(item)
   return (
@@ -222,6 +259,7 @@ function StudyHistoryCard({ item, onOpen }) {
           <span className="text-panel-red">{item.wrong} Y</span>
           <span className="text-panel-text-muted">{item.blank} B</span>
           {item.mistakePhotoStatus ? <PhotoStatusIcon status={item.mistakePhotoStatus} /> : null}
+          {item.source === 'task' ? <SpentTimeControl item={item} onEdit={onEditDuration} compact /> : null}
         </div>
         <ViewAnswersButton item={item} onClick={onOpen} />
       </div>
@@ -242,6 +280,7 @@ export default function StudyHistoryView({ studentId, photoMode = 'edit', canReg
   const [failed, setFailed] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [activeItem, setActiveItem] = useState(null)
+  const [durationItem, setDurationItem] = useState(null)
   const [search, setSearch] = useState('')
   const [subject, setSubject] = useState('')
   const [onlyMissingPhoto, setOnlyMissingPhoto] = useState(false)
@@ -326,9 +365,14 @@ export default function StudyHistoryView({ studentId, photoMode = 'edit', canReg
           acc.wrong += item.wrong
           acc.blank += item.blank
           acc.questions += item.questionCount
+          // Süre görev başına: çok testli görevin satırlarında tekrar saymamak için görev kimliğiyle tekille.
+          if (item.taskId && item.spentSeconds && !acc.timedTasks.has(item.taskId)) {
+            acc.timedTasks.add(item.taskId)
+            acc.seconds += item.spentSeconds
+          }
           return acc
         },
-        { correct: 0, wrong: 0, blank: 0, questions: 0 },
+        { correct: 0, wrong: 0, blank: 0, questions: 0, seconds: 0, timedTasks: new Set() },
       ),
     [filtered],
   )
@@ -450,6 +494,7 @@ export default function StudyHistoryView({ studentId, photoMode = 'edit', canReg
           <span className="font-semibold text-emerald-600">{totals.correct} doğru</span> ·{' '}
           <span className="font-semibold text-panel-red">{totals.wrong} yanlış</span> ·{' '}
           <span className="font-semibold text-panel-text-muted">{totals.blank} boş</span>
+          {totals.seconds > 0 ? <> · <span className="font-semibold text-panel-text">{formatSpentTime(totals.seconds)} çalışma</span></> : null}
         </p>
 
         {filtered.length === 0 ? (
@@ -463,14 +508,14 @@ export default function StudyHistoryView({ studentId, photoMode = 'edit', canReg
             {/* Mobil: kart listesi */}
             <div className="grid gap-3 md:hidden">
               {pageItems.map((item) => (
-                <StudyHistoryCard key={item.key} item={item} onOpen={() => setActiveItem(item)} />
+                <StudyHistoryCard key={item.key} item={item} onOpen={() => setActiveItem(item)} onEditDuration={() => setDurationItem(item)} />
               ))}
             </div>
 
             {/* Masaüstü: tablo */}
             <div className="hidden min-w-0 overflow-hidden rounded-2xl border border-panel-border bg-panel-surface shadow-sm md:block">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[980px] border-collapse text-left">
+                <table className="w-full min-w-[1060px] border-collapse text-left">
                   <thead>
                     <tr className="border-b border-panel-border bg-panel-surface-soft text-[11px] font-semibold uppercase tracking-wide text-panel-text-muted">
                       <th className="px-4 py-3 font-semibold">Tarih · Saat</th>
@@ -482,13 +527,14 @@ export default function StudyHistoryView({ studentId, photoMode = 'edit', canReg
                       <th className="px-2 py-3 text-center font-semibold">Y</th>
                       <th className="px-2 py-3 text-center font-semibold">B</th>
                       <th className="px-2 py-3 text-center font-semibold">Görsel</th>
+                      <th className="px-2 py-3 text-center font-semibold">Süre</th>
                       <th className="px-3 py-3 text-center font-semibold">Başarı</th>
                       <th className="px-3 py-3 text-right font-semibold">Cevaplar</th>
                     </tr>
                   </thead>
                   <tbody>
                     {pageItems.map((item) => (
-                      <StudyHistoryRow key={item.key} item={item} onOpen={() => setActiveItem(item)} />
+                      <StudyHistoryRow key={item.key} item={item} onOpen={() => setActiveItem(item)} onEditDuration={() => setDurationItem(item)} />
                     ))}
                   </tbody>
                 </table>
@@ -547,6 +593,25 @@ export default function StudyHistoryView({ studentId, photoMode = 'edit', canReg
             onSaved={() => refresh()}
           />
         </Suspense>
+      ) : null}
+
+      {durationItem ? (
+        <TaskDurationPrompt
+          title="Görev süresi"
+          description={`${durationItem.taskTitle || durationItem.testName} için çalışma süresini dakika olarak gir.`}
+          initialMinutes={durationItem.spentSeconds ? Math.max(1, Math.round(durationItem.spentSeconds / 60)) : null}
+          onSubmit={async (minutes) => {
+            await patchTask(durationItem.taskId, { timerElapsedSeconds: minutes * 60 }, studentId)
+            setDurationItem(null)
+            refresh()
+          }}
+          onClear={async () => {
+            await patchTask(durationItem.taskId, { timerElapsedSeconds: null }, studentId)
+            setDurationItem(null)
+            refresh()
+          }}
+          onSkip={() => setDurationItem(null)}
+        />
       ) : null}
 
       {manualItem ? (

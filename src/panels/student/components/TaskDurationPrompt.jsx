@@ -5,7 +5,14 @@ const MAX_MINUTES = 24 * 60
 
 // Görev kaydedildikten sonra "Bu görev kaç dakika sürdü?" sorusu. Zorunlu değil:
 // "Atla" ya da boş bırakıp kapatmak süreyi kaydetmez.
-export default function TaskDurationPrompt({ initialMinutes, onSubmit, onSkip }) {
+export default function TaskDurationPrompt({
+  initialMinutes,
+  onSubmit,
+  onSkip,
+  onClear,
+  title = 'Bu görev kaç dakika sürdü?',
+  description = 'İstersen görevi tamamlama süreni gir. Zorunlu değil.',
+}) {
   const [value, setValue] = useState(initialMinutes ? String(initialMinutes) : '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -48,7 +55,7 @@ export default function TaskDurationPrompt({ initialMinutes, onSubmit, onSkip })
               <Timer size={18} aria-hidden="true" />
             </span>
             <h2 id="task-duration-title" className="text-base font-semibold text-panel-text">
-              Bu görev kaç dakika sürdü?
+              {title}
             </h2>
           </div>
           <button
@@ -62,7 +69,7 @@ export default function TaskDurationPrompt({ initialMinutes, onSubmit, onSkip })
           </button>
         </div>
 
-        <p className="mt-2 text-sm text-panel-text-muted">İstersen görevi tamamlama süreni gir. Zorunlu değil.</p>
+        <p className="mt-2 text-sm text-panel-text-muted">{description}</p>
 
         <div className="mt-4 flex items-center gap-2">
           <input
@@ -85,6 +92,26 @@ export default function TaskDurationPrompt({ initialMinutes, onSubmit, onSkip })
         </div>
 
         {error ? <p className="mt-2 text-xs text-panel-red">{error}</p> : null}
+
+        {onClear && initialMinutes ? (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={async () => {
+              setSaving(true)
+              setError('')
+              try {
+                await onClear()
+              } catch (err) {
+                setError(err?.message || 'Süre silinemedi.')
+                setSaving(false)
+              }
+            }}
+            className="mt-3 text-xs font-semibold text-panel-red underline underline-offset-4 disabled:opacity-60"
+          >
+            Süreyi sil
+          </button>
+        ) : null}
 
         <div className="mt-5 flex gap-2">
           <button
