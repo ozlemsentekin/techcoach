@@ -34,8 +34,27 @@ jobs:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           action: "upload"
           app_location: "/"
-          api_location: "api"
+          # API artık SWA'nın yönetilen Functions'ında değil: techcoach-api-eu Function App'i
+          # (Flex Consumption) SWA'ya "linked backend" olarak bağlı. Bkz. deploy_api_job.
+          # 2026-12-02: yönetilen Functions "Failed to deploy the Azure Functions" ile kesintiye girdi.
+          api_location: ""
           output_location: "dist"
+
+  deploy_api_job:
+    # Yalnızca main'e push'ta prod API'yi günceller (PR önizlemelerinde API yok).
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    name: Deploy API (Function App EU)
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy to techcoach-api-eu
+        uses: Azure/functions-action@v1
+        with:
+          app-name: techcoach-api-eu
+          package: api
+          publish-profile: ${{ secrets.AZURE_FUNCTIONAPP_PUBLISH_PROFILE_EU }}
+          sku: flexconsumption
+          remote-build: true
 
   close_pull_request_job:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
