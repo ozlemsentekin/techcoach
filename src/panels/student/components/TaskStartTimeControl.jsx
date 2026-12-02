@@ -52,36 +52,39 @@ export default function TaskStartTimeControl({ task, onSave, readOnly = false })
         role="group"
         aria-label="Başlangıç saati"
       >
+        {/* Aksiyon sütunu dar (≈156px): saat alanı tam genişlikte, butonlar alt satırda —
+            aynı satıra konunca tarayıcının saat kontrolü kırpılıyordu. */}
+        <input
+          type="time"
+          value={draft}
+          autoFocus
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') save(draft)
+            if (event.key === 'Escape') setEditing(false)
+          }}
+          aria-label="Başlangıç saati"
+          className="h-9 w-full min-w-0 rounded-[10px] border border-panel-border bg-panel-surface px-2 text-center text-sm tabular-nums text-panel-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-student-theme-primary"
+        />
         <div className="flex items-center gap-1">
-          <input
-            type="time"
-            value={draft}
-            autoFocus
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') save(draft)
-              if (event.key === 'Escape') setEditing(false)
-            }}
-            aria-label="Başlangıç saati"
-            className="h-9 min-w-0 flex-1 rounded-[10px] border border-panel-border bg-panel-surface px-2 text-sm text-panel-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-student-theme-primary"
-          />
           <button
             type="button"
             onClick={() => save(draft)}
             disabled={saving}
             aria-label="Başlangıç saatini kaydet"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-student-theme-primary text-student-theme-button-text hover:bg-student-theme-hover disabled:opacity-60"
+            className="flex h-8 flex-1 items-center justify-center gap-1 rounded-[10px] bg-student-theme-primary text-xs font-semibold text-student-theme-button-text hover:bg-student-theme-hover disabled:opacity-60"
           >
-            {saving ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
+            {saving ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Check size={13} aria-hidden="true" />}
+            Kaydet
           </button>
           <button
             type="button"
             onClick={() => setEditing(false)}
             disabled={saving}
             aria-label="Vazgeç"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-panel-border text-panel-text-muted hover:bg-panel-surface-soft"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-panel-border text-panel-text-muted hover:bg-panel-surface-soft"
           >
-            <X size={14} aria-hidden="true" />
+            <X size={13} aria-hidden="true" />
           </button>
         </div>
         {value ? (
