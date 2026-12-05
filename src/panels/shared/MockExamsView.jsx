@@ -2467,6 +2467,151 @@ function MockExamMonitoringView({ kind, exams, cardProps, canEditExperience }) {
   )
 }
 
+/* ------------------------------------------------------------------ kuruma göre gruplama (Genel Deneme) */
+// Genel denemeler sınavı yapan kuruma göre açılır-kapanır kartlara ayrılır. Kurum ayrı bir alanda
+// tutulmadığı için başlık + okul/kurum etiketinden çıkarılır. Sıra önemli: "MEBİ 01" Bilfen okul
+// etiketiyle kayıtlı olduğundan Mebi kontrolü Bilfen'den önce yapılır.
+const EXAM_PROVIDERS = [
+  { key: 'bilfen', label: 'Bilfen Okulları', match: (t) => t.includes('bilfen') || t.includes('izleme değ') },
+  { key: 'ada', label: 'Ada Sınav', match: (t) => t.includes('ada sınav') || t.includes('ada eğitim') },
+  { key: 'mebi', label: 'Mebi', match: (t) => t.includes('mebi') },
+]
+const PROVIDER_MATCH_ORDER = ['mebi', 'ada', 'bilfen']
+const OTHER_PROVIDER = { key: 'diger', label: 'Diğer' }
+
+function examProviderKey(exam) {
+  const text = `${exam.title || ''} ${exam.schoolLabel || ''}`.toLocaleLowerCase('tr')
+  const found = PROVIDER_MATCH_ORDER.map((k) => EXAM_PROVIDERS.find((p) => p.key === k)).find((p) => p.match(text))
+  return found ? found.key : OTHER_PROVIDER.key
+}
+
+function buildProviderGroups(exams) {
+  const byKey = new Map()
+  exams.forEach((exam) => {
+    const key = examProviderKey(exam)
+    if (!byKey.has(key)) byKey.set(key, [])
+    byKey.get(key).push(exam)
+  })
+  return [...EXAM_PROVIDERS, OTHER_PROVIDER]
+    .filter((p) => byKey.has(p.key))
+    .map((p) => {
+      const list = byKey.get(p.key)
+      const chrono = [...list].sort((a, b) => examTime(a) - examTime(b))
+      const count = list.length
+      const totals = list.reduce(
+        (acc, e) => ({ q: acc.q + e.totalQuestions, c: acc.c + e.totalCorrect }),
+        { q: 0, c: 0 },
+      )
+      const last = chrono[count - 1]
+      const best = list.reduce((acc, e) => (acc == null || e.net > acc.net ? e : acc), null)
+      return {
+        ...p,
+        exams: list,
+        count,
+        avgNet: round1(list.reduce((s, e) => s + e.net, 0) / count),
+        successRate: totals.q ? Math.round((totals.c / totals.q) * 1000) / 10 : 0,
+        bestNet: best?.net,
+        lastNet: last?.net,
+        lastDelta: count > 1 ? last.net - chrono[count - 2].net : null,
+        lastDate: last?.examDate,
+        firstDate: chrono[0]?.examDate,
+      }
+    })
+}
+
+function ProviderHeaderStat({ label, children }) {
+  return (
+    <div className="flex flex-col">
+      <span className="text-[10px] font-semibold uppercase tracking-wide text-panel-text-muted">{label}</span>
+      <span className="text-sm font-bold tabular-nums text-panel-text">{children}</span>
+    </div>
+  )
+}
+
+function ProviderGroupCard({ group, defaultOpen, cardProps, canEditExperience }) {
+  const [open, setOpen] = useState(defaultOpen)
+  const range =
+    group.count > 1
+      ? `${formatExamDate(group.firstDate)} – ${formatExamDate(group.lastDate)}`
+      : formatExamDate(group.lastDate)
+  return (
+    <section className="panel-card overflow-hidden">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full flex-col gap-3 px-4 py-3 text-left transition-colors hover:bg-panel-surface-soft/40 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="flex items-center gap-2">
+          {open ? (
+            <ChevronDown size={18} className="shrink-0 text-panel-text-muted" aria-hidden="true" />
+          ) : (
+            <ChevronRight size={18} className="shrink-0 text-panel-text-muted" aria-hidden="true" />
+          )}
+          <div className="flex flex-col">
+            <span className="text-base font-bold text-panel-text">{group.label}</span>
+            <span className="text-xs text-panel-text-muted">{range}</span>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-x-5 gap-y-2 pl-7 sm:flex sm:items-center sm:gap-6 sm:pl-0">
+          <ProviderHeaderStat label="Deneme">{group.count}</ProviderHeaderStat>
+          <ProviderHeaderStat label="Ort. Net">
+            <span className="text-panel-blue">{group.avgNet}</span>
+          </ProviderHeaderStat>
+          <ProviderHeaderStat label="Başarı">
+            <span className={cn('rounded-lg px-1.5 py-0.5 text-xs', successTone(group.successRate))}>
+              %{group.successRate}
+            </span>
+          </ProviderHeaderStat>
+          <ProviderHeaderStat label="En Yüksek">
+            <span className="text-panel-green">{group.bestNet ?? '—'}</span>
+          </ProviderHeaderStat>
+          <ProviderHeaderStat label="Son Net">
+            {group.lastNet ?? '—'}
+            {group.lastDelta != null ? (
+              <span className="ml-1 text-xs">
+                <DeltaBadge value={group.lastDelta} />
+              </span>
+            ) : null}
+          </ProviderHeaderStat>
+        </div>
+      </button>
+      {open ? (
+        <div className="border-t border-panel-border bg-panel-surface-soft/20 p-3 sm:p-4">
+          <MockExamMonitoringView
+            kind="genel"
+            exams={group.exams}
+            cardProps={cardProps}
+            canEditExperience={canEditExperience}
+          />
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+function MockExamProviderGroups({ exams, cardProps, canEditExperience }) {
+  const groups = useMemo(() => buildProviderGroups(exams), [exams])
+  // En son deneme hangi kurumdaysa o kart açık başlar; diğerleri kapalı.
+  const latestKey = useMemo(() => {
+    const latest = [...exams].sort((a, b) => examTime(b) - examTime(a))[0]
+    return latest ? examProviderKey(latest) : null
+  }, [exams])
+  return (
+    <div className="flex flex-col gap-3">
+      {groups.map((group) => (
+        <ProviderGroupCard
+          key={group.key}
+          group={group}
+          defaultOpen={group.key === latestKey}
+          cardProps={cardProps}
+          canEditExperience={canEditExperience}
+        />
+      ))}
+    </div>
+  )
+}
+
 /* ------------------------------------------------------------------ ana görünüm */
 
 export default function MockExamsView({
@@ -2650,13 +2795,21 @@ export default function MockExamsView({
     return (
       <div className="flex flex-col gap-4">
         {errorBanner}
-        <MockExamMonitoringView
-          key={activeGroup.value}
-          kind={activeGroup.value}
-          exams={activeGroup.exams}
-          cardProps={cardProps}
-          canEditExperience={canEditExperience}
-        />
+        {activeGroup.value === 'genel' ? (
+          <MockExamProviderGroups
+            exams={activeGroup.exams}
+            cardProps={cardProps}
+            canEditExperience={canEditExperience}
+          />
+        ) : (
+          <MockExamMonitoringView
+            key={activeGroup.value}
+            kind={activeGroup.value}
+            exams={activeGroup.exams}
+            cardProps={cardProps}
+            canEditExperience={canEditExperience}
+          />
+        )}
       </div>
     )
   })()
