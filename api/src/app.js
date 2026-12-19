@@ -2238,3 +2238,13 @@ registerHttp('admin-lesson-notes-save', { methods: ['POST'], authLevel: 'anonymo
 registerHttp('admin-lesson-notes-delete', { methods: ['DELETE'], authLevel: 'anonymous', route: 'panel/admin/lesson-notes/{id}', handler: lessonNotes.deleteLessonNote })
 
 registerHttp('panel-high-school-goals', { authLevel: 'anonymous', methods: ['GET', 'PUT'], route: 'panel/high-school-goals', handler: studentGoalsHandler })
+
+const dailyGifts = require('./dailyGifts')
+registerHttp('panel-gifts-list', { authLevel: 'anonymous', methods: ['GET'], route: 'panel/gifts', handler: dailyGifts.listGiftsHandler })
+registerHttp('panel-gifts-create', { authLevel: 'anonymous', methods: ['POST'], route: 'panel/gifts', handler: dailyGifts.createGiftHandler })
+registerHttp('panel-gift-claims-update', { authLevel: 'anonymous', methods: ['PATCH'], route: 'panel/gifts/claims/{claimId}', handler: dailyGifts.updateGiftClaimHandler })
+registerHttp('panel-gifts-update', { authLevel: 'anonymous', methods: ['PATCH'], route: 'panel/gifts/{giftId}', handler: dailyGifts.updateGiftHandler })
+registerHttp('panel-gifts-delete', { authLevel: 'anonymous', methods: ['DELETE'], route: 'panel/gifts/{giftId}', handler: dailyGifts.deleteGiftHandler })
+registerHttp('panel-daily-gift-get', { authLevel: 'anonymous', methods: ['GET'], route: 'panel/daily-gift', handler: dailyGifts.getDailyGiftHandler })
+registerHttp('panel-daily-gift-claim', { authLevel: 'anonymous', methods: ['POST'], route: 'panel/daily-gift/claim', handler: dailyGifts.claimDailyGiftHandler })
+registerHttp('panel-daily-gift-open', { authLevel: 'anonymous', methods: ['POST'], route: 'panel/daily-gift/open', handler: dailyGifts.openDailyGiftHandler })
