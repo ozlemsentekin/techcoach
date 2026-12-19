@@ -21,23 +21,35 @@ jobs:
         with:
           submodules: true
           lfs: false
-      - name: Build And Deploy
-        id: builddeploy
-        uses: Azure/static-web-apps-deploy@v1
+      # 2026-12-19: Oryx android/ klasöründeki Java dosyalarını görüp "Platform 'java' version ''
+      # is unsupported" ile build'i durdurmaya başladı. Uygulamayı burada derleyip Oryx'i atlıyoruz.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build app
         env:
           VITE_TURNSTILE_SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
           VITE_APPINSIGHTS_CONNECTION_STRING: ${{ secrets.VITE_APPINSIGHTS_CONNECTION_STRING }}
           VITE_GA_MEASUREMENT_ID: ${{ secrets.VITE_GA_MEASUREMENT_ID }}
+        run: |
+          npm ci
+          npm run build
+          cp staticwebapp.config.json dist/
+      - name: Build And Deploy
+        id: builddeploy
+        uses: Azure/static-web-apps-deploy@v1
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_TECHCOACH_EU }}
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           action: "upload"
-          app_location: "/"
+          app_location: "dist"
+          skip_app_build: true
           # API artık SWA'nın yönetilen Functions'ında değil: techcoach-api-eu Function App'i
           # (Flex Consumption) SWA'ya "linked backend" olarak bağlı. Bkz. deploy_api_job.
           # 2026-12-02: yönetilen Functions "Failed to deploy the Azure Functions" ile kesintiye girdi.
           api_location: ""
-          output_location: "dist"
+          output_location: ""
 
   deploy_api_job:
     # Yalnızca main'e push'ta prod API'yi günceller (PR önizlemelerinde API yok).
