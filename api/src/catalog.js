@@ -6,7 +6,7 @@ const { isSessionError, readSessionToken, verifySessionToken } = require('./secu
 const { requireStudentContext, requireStudentWriteContext } = require('./studentScope')
 const {
   CANCELLED_ANSWER_LABEL,
-  isWrongAnswer,
+  isMistakeAnswer,
   gradeTestAnswers,
   pruneCorrectedWrongQuestions,
 } = require('./testGrading')
@@ -1723,9 +1723,9 @@ async function saveManualWrongQuestionPhotoHandler(request) {
     `)
     const correctLabel = keyResult.recordset[0]?.correct_label?.trim()
 
-    const isActuallyWrong = isWrongAnswer(correctLabel, studentAnswer)
+    const isActuallyWrong = isMistakeAnswer(correctLabel, studentAnswer)
     if (!isActuallyWrong) {
-      return json(400, { error: 'Bu soru yanlış işaretlenmemiş.' })
+      return json(400, { error: 'Bu soru yanlış işaretlenmemiş veya boş bırakılmamış.' })
     }
 
     const testInfoDb = await withRequest({ testId: { type: sql.UniqueIdentifier, value: testId } })

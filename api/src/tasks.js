@@ -5,7 +5,7 @@ const { isSessionError } = require('./security')
 const { requireStudentContext, requireStudentWriteContext } = require('./studentScope')
 const { recordTaskActivities } = require('./taskActivity')
 const { sanitizeWrongQuestion, fetchWrongQuestionAnalyses } = require('./progress')
-const { isWrongAnswer, sanitizeAnswers, gradeTestAnswers, pruneCorrectedWrongQuestions } = require('./testGrading')
+const { isMistakeAnswer, sanitizeAnswers, gradeTestAnswers, pruneCorrectedWrongQuestions } = require('./testGrading')
 const { sanitizeMistakePhoto, storeMistakePhoto, WRONG_QUESTION_OUTPUT_COLUMNS } = require('./mistakePhoto')
 const { fetchBookletTestIdSet } = require('./mistakeBooklets')
 const { CONTAINERS, isBlobRef, parseBlobRef, refFromReadUrl, storeDataUrl, storedMimeType, toReadUrl } = require('./blobStore')
@@ -1305,9 +1305,9 @@ async function saveWrongQuestionPhotoHandler(request) {
     const testResult = results[testId]
     const correctLabel = testResult?.correctLabels?.[orderNo]
     const studentAnswer = answers[testId]?.[orderNo]
-    const isActuallyWrong = Boolean(testResult) && isWrongAnswer(correctLabel, studentAnswer)
+    const isActuallyWrong = Boolean(testResult) && isMistakeAnswer(correctLabel, studentAnswer)
     if (!isActuallyWrong) {
-      return json(400, { error: 'Bu soru yanlış işaretlenmemiş.' })
+      return json(400, { error: 'Bu soru yanlış işaretlenmemiş veya boş bırakılmamış.' })
     }
 
     const testInfoDb = await withRequest({ testId: { type: sql.UniqueIdentifier, value: testId } })

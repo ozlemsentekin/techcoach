@@ -17,6 +17,14 @@ function isWrongAnswer(correctLabel, studentLabel) {
   return studentLabel !== correctLabel
 }
 
+// Hata Defteri'ne fotoğraf eklenebilecek soru mu: yanlış işaretlenmiş YA DA bilinçli olarak boş
+// ("-") bırakılmış soru. İşaretsiz (key yok) ve iptal soru dahil değildir.
+function isMistakeAnswer(correctLabel, studentLabel) {
+  if (!correctLabel || correctLabel === CANCELLED_ANSWER_LABEL) return false
+  if (!studentLabel) return false
+  return studentLabel !== correctLabel
+}
+
 function sanitizeAnswers(rawAnswers) {
   const sanitized = {}
   Object.entries(rawAnswers || {}).forEach(([orderNo, label]) => {
@@ -109,6 +117,7 @@ module.exports = {
   BLANK_ANSWER_LABEL,
   CANCELLED_ANSWER_LABEL,
   isWrongAnswer,
+  isMistakeAnswer,
   sanitizeAnswers,
   gradeTestAnswers,
   pruneCorrectedWrongQuestions,
