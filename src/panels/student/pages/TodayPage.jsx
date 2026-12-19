@@ -19,6 +19,8 @@ import LoadingState from '../../shared/LoadingState'
 import { TIMER_STOP_STATUSES, buildTimerStopUpdates, buildCompletionUpdates } from '../../shared/taskCompletion'
 import { useBillingGate } from '../../../context/useBillingGate'
 import useTaskDurationPrompt from '../components/useTaskDurationPrompt'
+import useDailyGiftCelebration from '../../shared/useDailyGiftCelebration'
+import DailyGiftCard from '../../shared/DailyGiftCard'
 
 const SessionCompletionModal = lazy(() => import('../components/SessionCompletionModal'))
 const RescheduleTaskModal = lazy(() => import('../components/RescheduleTaskModal'))
@@ -151,6 +153,9 @@ export default function TodayPage() {
     const timeout = window.setTimeout(() => setBanner(''), 4000)
     return () => window.clearTimeout(timeout)
   }, [banner])
+
+  // Günlük Hediye Kutusu: bugünün görevlerinin hepsi bitince kutu çıkar (bkz. useDailyGiftCelebration).
+  const dailyGift = useDailyGiftCelebration({ tasks, date, studentName: authUser?.fullName || '', enabled: !loading })
 
   const focusTask = tasks.find((task) => task.id === focusTaskId) || null
   const nextTask = getNextTask(tasks)
@@ -412,6 +417,10 @@ export default function TodayPage() {
         </div>
       ) : null}
 
+      {dailyGift.claim && dailyGift.claim.date === date ? (
+        <DailyGiftCard claim={dailyGift.claim} audience="student" onShow={dailyGift.showCelebration} />
+      ) : null}
+
       <div className="flex flex-col gap-5">
         <div className="order-1 md:order-none">
           <TaskListSection
@@ -455,6 +464,7 @@ export default function TodayPage() {
       ) : null}
 
       {durationPrompt}
+      {dailyGift.celebrationElement}
 
       {reschedulingTask ? (
         <Suspense fallback={<LoadingState label="Yükleniyor..." />}>

@@ -6,6 +6,7 @@ const { requireParentSession } = require('./students')
 const { requireTeacherSession } = require('./teacherScope')
 const { teacherTaskScopeSql } = require('./teacher')
 const { parsePayload, requirePanelUser } = require('./panelRequests')
+const { fetchParentGiftNotifications, markParentGiftNotificationsSeen } = require('./dailyGifts')
 
 // Bildirim listesi YALNIZCA okunmamışları gösterir (zil = "yeni olanlar"): bir
 // satır okunduğunda / "Tümünü okundu" ile listeden düşer. dbo.TaskActivityReads
@@ -148,8 +149,8 @@ async function fetchUnreadRequestNotifications({ userId, includeBroadcast, limit
   return result.recordset.map(sanitizeRequestNotification)
 }
 
-function mergeNotifications(taskNotifications, requestNotifications, limit) {
-  return [...taskNotifications, ...requestNotifications]
+function mergeNotifications(taskNotifications, requestNotifications, limit, extraNotifications = []) {
+  return [...taskNotifications, ...requestNotifications, ...extraNotifications]
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
     .slice(0, limit)
 }
@@ -188,7 +189,8 @@ async function listParentNotificationsHandler(request) {
       includeBroadcast: isAdmin,
       limit,
     })
-    const notifications = mergeNotifications(taskNotifications, requestNotifications, limit)
+    const giftNotifications = await fetchParentGiftNotifications({ parentId, limit })
+    const notifications = mergeNotifications(taskNotifications, requestNotifications, limit, giftNotifications)
     return json(200, { notifications, unreadCount: notifications.length })
   } catch (error) {
     return handleNotificationError(error, 'listParentNotificationsHandler')
@@ -224,6 +226,7 @@ async function markParentNotificationReadHandler(request) {
           SELECT 1 FROM dbo.PanelRequestNotificationReads rd WHERE rd.notification_id = n.id AND rd.user_id = @parentId
         );
     `)
+    await markParentGiftNotificationsSeen({ parentId, claimId: activityId })
 
     return json(200, { success: true })
   } catch (error) {
@@ -258,6 +261,7 @@ async function markAllParentNotificationsReadHandler(request) {
           SELECT 1 FROM dbo.PanelRequestNotificationReads rd WHERE rd.notification_id = n.id AND rd.user_id = @parentId
         );
     `)
+    await markParentGiftNotificationsSeen({ parentId })
 
     return json(200, { success: true })
   } catch (error) {

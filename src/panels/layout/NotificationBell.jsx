@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bell, CheckCircle2, CircleDot, HelpCircle, Loader2, MessageSquare, PlayCircle, Trash2, X } from 'lucide-react'
+import { Bell, CheckCircle2, CircleDot, Gift, HelpCircle, Loader2, MessageSquare, PlayCircle, Trash2, X } from 'lucide-react'
 import { useAuth } from '../../context/useAuth'
 import useVisiblePolling from '../../hooks/useVisiblePolling'
 import { formatDateShort } from '../../utils/time'
@@ -23,6 +23,7 @@ import RequestDetailModal from '../shared/requests/RequestDetailModal'
 const TaskAnswerSheetModal = lazy(() => import('../student/components/TaskAnswerSheetModal'))
 const TaskOpticalResultModal = lazy(() => import('../teacher/components/TaskOpticalResultModal'))
 const TaskDetailModal = lazy(() => import('../teacher/components/TaskDetailModal'))
+const GiftManagerModal = lazy(() => import('../parent/components/GiftManagerModal'))
 
 const POLL_MS = 30000
 // Zil "yeni olanlar" için — uzun bir duvar yerine son birkaç bildirim yeter.
@@ -64,6 +65,7 @@ function ActionIcon({ action }) {
   if (action === 'task_completed') return <CheckCircle2 size={14} className="text-emerald-600" aria-hidden="true" />
   if (action === 'task_partially_completed') return <CircleDot size={14} className="text-amber-500" aria-hidden="true" />
   if (action === 'help_requested') return <HelpCircle size={14} className="text-panel-red" aria-hidden="true" />
+  if (action === 'gift_opened') return <Gift size={14} className="text-fuchsia-600" aria-hidden="true" />
   if (action === 'request_new_message' || action === 'request_status_changed') {
     return <MessageSquare size={14} className="text-panel-blue" aria-hidden="true" />
   }
@@ -105,6 +107,15 @@ const ACTION_ACCENT = {
   task_started: 'border-l-panel-blue',
   request_new_message: 'border-l-panel-blue',
   request_status_changed: 'border-l-panel-blue',
+  gift_opened: 'border-l-fuchsia-400',
+}
+
+// Hediye bildirimi (kind: 'gift'): öğrenci Günlük Hediye Kutusu'nu açtı (bkz. api/src/dailyGifts.js).
+function giftNotificationDetail(notif) {
+  const parts = [`${notif.giftEmoji || '🎁'} ${notif.giftTitle}`]
+  if (notif.giftDate) parts.push(formatDateShort(notif.giftDate))
+  parts.push(notif.deliveredAt ? 'verildi' : 'vermeyi unutmayın')
+  return parts.join(' · ')
 }
 
 function resourceLabel(notif) {
@@ -158,6 +169,7 @@ export default function NotificationBell({ role }) {
   const [detail, setDetail] = useState(null) // { notif, task } | { notif, error }
   const [detailLoading, setDetailLoading] = useState(false)
   const [requestDetailId, setRequestDetailId] = useState(null)
+  const [giftStudent, setGiftStudent] = useState(null) // { id, name } — Hediyeler penceresi
   const menuRef = useRef(null)
 
   const refresh = useCallback(async () => {
@@ -206,6 +218,12 @@ export default function NotificationBell({ role }) {
   const handleRowClick = async (notif) => {
     dismissRow(notif.id)
     service.markRead(notif.id).catch(() => refresh())
+
+    if (notif.kind === 'gift') {
+      setOpen(false)
+      setGiftStudent({ id: notif.studentId, name: notif.studentName || '' })
+      return
+    }
 
     if (notif.kind === 'request') {
       setOpen(false)
@@ -325,6 +343,11 @@ export default function NotificationBell({ role }) {
                         <span className="truncate text-[13px] font-semibold leading-snug text-panel-text">
                           {notif.kind === 'request' ? (
                             requestNotificationTitle(notif)
+                          ) : notif.kind === 'gift' ? (
+                            <>
+                              {notif.studentName || 'Öğrenci'}{' '}
+                              <span className="font-normal text-panel-text-muted">hediye kutusunu açtı 🎁</span>
+                            </>
                           ) : (
                             <>
                               {notif.studentName || 'Öğrenci'}{' '}
@@ -344,7 +367,11 @@ export default function NotificationBell({ role }) {
                         </span>
                       </span>
                       <span className="mt-1 block truncate text-[12px] leading-snug text-panel-text-muted">
-                        {notif.kind === 'request' ? requestNotificationDetail(notif) : buildDetailLine(notif)}
+                        {notif.kind === 'request'
+                          ? requestNotificationDetail(notif)
+                          : notif.kind === 'gift'
+                            ? giftNotificationDetail(notif)
+                            : buildDetailLine(notif)}
                       </span>
                     </span>
                   </button>
@@ -366,6 +393,16 @@ export default function NotificationBell({ role }) {
 
       {requestDetailId ? (
         <RequestDetailModal requestId={requestDetailId} onClose={() => setRequestDetailId(null)} />
+      ) : null}
+
+      {giftStudent ? (
+        <Suspense fallback={null}>
+          <GiftManagerModal
+            studentId={giftStudent.id}
+            studentName={giftStudent.name}
+            onClose={() => setGiftStudent(null)}
+          />
+        </Suspense>
       ) : null}
     </div>
   )

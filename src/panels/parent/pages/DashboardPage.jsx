@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../../../context/useAuth'
-import { AlertTriangle, CalendarDays, Plus, Sparkles, Users } from 'lucide-react'
+import { AlertTriangle, CalendarDays, Gift, Plus, Sparkles, Users } from 'lucide-react'
 import { cachedGet } from '../../../services/authClient'
 import { getTasksForDate, patchTask, createTask, removeTask } from '../../../services/taskService'
 import { getSchoolSchedule, getBacklogAndCompletedTasks, getTeacherLessonSchedule, buildTeacherLessonTasksForDate } from '../../../services/weeklyPlanService'
@@ -18,10 +18,14 @@ import OnboardingChecklist from '../components/OnboardingChecklist'
 import { completeTaskDirect, resolveCompletionFlow } from '../../shared/taskCompletion'
 import useTaskDurationPrompt from '../../student/components/useTaskDurationPrompt'
 import { useBillingGate } from '../../../context/useBillingGate'
+import { DAILY_GIFT_UPDATED_EVENT, claimDailyGift, getDailyGift, updateGiftClaim } from '../../../services/dailyGiftService'
+import DailyGiftCard from '../../shared/DailyGiftCard'
+import { areDailyTasksComplete } from '../../../utils/dailyGiftEligibility'
 
 const AddTaskDrawer = lazy(() => import('../components/AddTaskDrawer'))
 const TaskAnswerSheetModal = lazy(() => import('../../student/components/TaskAnswerSheetModal'))
 const TaskCompletionFlow = lazy(() => import('../components/TaskCompletionFlow'))
+const GiftManagerModal = lazy(() => import('../components/GiftManagerModal'))
 
 const SELECTED_STUDENT_STORAGE_KEY = 'tc.parent.selectedStudentId'
 const LOW_PRIORITY_BALANCE_WARNINGS = new Set(['Mola eklenmemiş', 'Serbest zaman yok'])
@@ -36,7 +40,7 @@ function getVisibleBalanceWarnings(warnings) {
     .slice(0, 2)
 }
 
-function ParentHomeHeader({ onAddTask, students, selectedStudentId, onSelectStudent }) {
+function ParentHomeHeader({ onAddTask, onManageGifts, students, selectedStudentId, onSelectStudent }) {
   const hasMultipleStudents = (students?.length || 0) > 1
   const selectedStudent = students?.find((student) => student.id === selectedStudentId)
   const studentName = selectedStudent?.fullName?.trim().split(/\s+/)[0] || ''
@@ -74,16 +78,28 @@ function ParentHomeHeader({ onAddTask, students, selectedStudentId, onSelectStud
           <p className="mt-1 text-sm leading-6 text-panel-text-muted">Plan akışı, sıradaki görev ve veli aksiyonları.</p>
         </div>
 
-        {onAddTask ? (
-          <button
-            type="button"
-            onClick={onAddTask}
-            className="inline-flex h-10 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-panel-blue px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 active:opacity-90 sm:w-auto"
-          >
-            <Plus size={17} aria-hidden="true" />
-            Görev Ekle
-          </button>
-        ) : null}
+        <div className="flex w-full shrink-0 gap-2 sm:w-auto">
+          {onManageGifts ? (
+            <button
+              type="button"
+              onClick={onManageGifts}
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl border border-panel-border px-4 text-sm font-semibold text-panel-text transition-colors hover:bg-panel-surface-soft sm:flex-none"
+            >
+              <Gift size={17} aria-hidden="true" />
+              Hediyeler
+            </button>
+          ) : null}
+          {onAddTask ? (
+            <button
+              type="button"
+              onClick={onAddTask}
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-panel-blue px-4 text-sm font-semibold text-white transition-opacity hover:opacity-90 active:opacity-90 sm:flex-none"
+            >
+              <Plus size={17} aria-hidden="true" />
+              Görev Ekle
+            </button>
+          ) : null}
+        </div>
       </div>
     </section>
   )
@@ -214,6 +230,12 @@ export default function DashboardPage() {
   const [teacherLessonSchedule, setTeacherLessonSchedule] = useState([])
   const [banner, setBanner] = useState('')
   const bannerTimeoutRef = useRef(null)
+  // Günlük Hediye Kutusu: o günün kaydı (sunucudan) ve hediye yönetimi. Kutunun kendisi
+  // öğrencinin panelinde açılır; veli son görevi tamamlarsa hediye burada ayrılır ve
+  // öğrenci panelini açtığında kutu onu bekler.
+  const [dailyGiftClaim, setDailyGiftClaim] = useState(null)
+  const [giftManagerOpen, setGiftManagerOpen] = useState(false)
+  const giftClaimInFlightRef = useRef(false)
 
   useEffect(() => {
     let ignore = false
@@ -292,6 +314,10 @@ export default function DashboardPage() {
     getTeacherLessonSchedule({ studentId: selectedStudentId })
       .then((data) => { if (!ignore) setTeacherLessonSchedule(data) })
       .catch(() => { if (!ignore) setTeacherLessonSchedule([]) })
+    setDailyGiftClaim(null)
+    getDailyGift(date, selectedStudentId)
+      .then((data) => { if (!ignore) setDailyGiftClaim(data.claim) })
+      .catch(() => {})
 
     return () => {
       ignore = true
@@ -336,6 +362,17 @@ export default function DashboardPage() {
 
   useEffect(() => () => {
     if (bannerTimeoutRef.current) window.clearTimeout(bannerTimeoutRef.current)
+  }, [])
+
+  // Hediyeler penceresinde (veya zilden açılan pencerede) "Verildi" işaretlenince kart da güncellensin.
+  useEffect(() => {
+    const handleGiftUpdated = (event) => {
+      const updated = event.detail?.claim
+      if (!updated) return
+      setDailyGiftClaim((current) => (current && current.id === updated.id ? updated : current))
+    }
+    window.addEventListener(DAILY_GIFT_UPDATED_EVENT, handleGiftUpdated)
+    return () => window.removeEventListener(DAILY_GIFT_UPDATED_EVENT, handleGiftUpdated)
   }, [])
 
   const showBanner = useCallback((text) => {
@@ -419,10 +456,32 @@ export default function DashboardPage() {
     }
   }
 
-  const refreshTasks = useCallback(() => {
+  // Son görev tamamlandıysa günün hediyesini ayırır (kutu öğrenci panelinde açılır).
+  const checkDailyGift = useCallback(
+    (freshTasks) => {
+      if (giftClaimInFlightRef.current || dailyGiftClaim) return
+      if (!areDailyTasksComplete(freshTasks, date)) return
+      giftClaimInFlightRef.current = true
+      claimDailyGift(date, selectedStudentId)
+        .then((claim) => {
+          setDailyGiftClaim(claim)
+          if (claim) showBanner('Tüm görevler tamamlandı! Hediye kutusu öğrenci panelinde açılmayı bekliyor. 🎁')
+        })
+        .catch(() => {})
+        .finally(() => {
+          giftClaimInFlightRef.current = false
+        })
+    },
+    [dailyGiftClaim, date, selectedStudentId, showBanner],
+  )
+
+  const refreshTasks = useCallback(({ checkGift = false } = {}) => {
     if (!selectedStudentId) return
     getTasksForDate(date, { studentId: selectedStudentId })
-      .then((tasksData) => setTasks(tasksData))
+      .then((tasksData) => {
+        setTasks(tasksData)
+        if (checkGift) checkDailyGift(tasksData)
+      })
       .catch(() => {})
     getBacklogAndCompletedTasks(date, 30, { studentId: selectedStudentId })
       .then((backlogAndCompleted) => {
@@ -430,14 +489,14 @@ export default function DashboardPage() {
         setCompletedBacklogTasks(backlogAndCompleted.completedOn)
       })
       .catch(() => {})
-  }, [selectedStudentId, date])
+  }, [selectedStudentId, date, checkDailyGift])
 
   const handleCompleteTask = async (task) => {
     if (resolveCompletionFlow(task) === 'direct') {
       try {
         const spentMinutes = await askDuration(task)
         await completeTaskDirect(task, selectedStudentId, spentMinutes)
-        refreshTasks()
+        refreshTasks({ checkGift: true })
         showBanner('Görev tamamlandı.')
       } catch (err) {
         setLoadError(err.message || 'Görev tamamlanamadı.')
@@ -492,6 +551,7 @@ export default function DashboardPage() {
 
       <ParentHomeHeader
         onAddTask={handleAddTask}
+        onManageGifts={selectedStudentId ? () => setGiftManagerOpen(true) : undefined}
         students={students}
         selectedStudentId={selectedStudentId}
         onSelectStudent={(studentId) => {
@@ -505,6 +565,19 @@ export default function DashboardPage() {
       />
 
       <OnboardingChecklist students={students} selectedStudentId={selectedStudentId} />
+
+      {dailyGiftClaim && dailyGiftClaim.date === date ? (
+        <DailyGiftCard
+          claim={dailyGiftClaim}
+          audience="parent"
+          studentName={students?.find((student) => student.id === selectedStudentId)?.fullName || ''}
+          onMarkDelivered={() =>
+            updateGiftClaim(dailyGiftClaim.id, { delivered: true }, selectedStudentId)
+              .then((claim) => setDailyGiftClaim(claim))
+              .catch((err) => setLoadError(err.message))
+          }
+        />
+      ) : null}
 
       <div
         className={`grid gap-4 xl:items-start ${
@@ -562,11 +635,21 @@ export default function DashboardPage() {
           <TaskCompletionFlow
             task={completingTask}
             studentId={selectedStudentId}
-            onCompleted={() => refreshTasks()}
+            onCompleted={() => refreshTasks({ checkGift: true })}
             onClose={() => {
               setCompletingTask(null)
               refreshTasks()
             }}
+          />
+        </Suspense>
+      ) : null}
+
+      {giftManagerOpen ? (
+        <Suspense fallback={<LoadingState label="Yükleniyor..." />}>
+          <GiftManagerModal
+            studentId={selectedStudentId}
+            studentName={students?.find((student) => student.id === selectedStudentId)?.fullName || ''}
+            onClose={() => setGiftManagerOpen(false)}
           />
         </Suspense>
       ) : null}
